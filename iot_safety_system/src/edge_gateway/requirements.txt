@@ -1,0 +1,38 @@
+# ============================================================
+# Edge Gateway — Raspberry Pi 3B+ (Python 3.9+)
+# Cài đặt: pip install -r requirements.txt
+# ============================================================
+
+# Web framework
+flask==3.0.3
+
+# CORS — BẮT BUỘC: tránh lỗi Same-Origin Policy khi browser
+# trên máy khác gọi /api/* của Flask trên Pi
+flask-cors==4.0.1
+
+# Scheduler — chạy AI inference định kỳ trong background
+flask-apscheduler==1.13.1
+
+# Serial UART — giao tiếp với STM32 qua /dev/ttyS0 hoặc /dev/ttyAMA0
+pyserial==3.5
+
+# AI Inference — chỉ dùng tflite-runtime, KHÔNG import tensorflow đầy đủ
+#
+# QUAN TRỌNG — Pi 3B+ (ARM Cortex-A53, armv7l 32-bit):
+#   "pip install tflite-runtime" từ PyPI KHÔNG hoạt động trên ARM 32-bit.
+#   Phải cài từ wheel pre-built của Google Coral:
+#
+#   Python 3.9 + armv7l:
+#     pip install https://github.com/google-coral/pycoral/releases/download/v2.0.0/tflite_runtime-2.5.0.post1-cp39-cp39-linux_armv7l.whl
+#
+#   Python 3.11 + armv7l (Pi OS Bookworm — khuyến nghị):
+#     pip install https://github.com/google-coral/pycoral/releases/download/v2.0.0/tflite_runtime-2.5.0.post1-cp311-cp311-linux_armv7l.whl
+#
+#   Build từ source (nếu version không khớp):
+#     https://www.tensorflow.org/lite/guide/build_cmake_arm
+#
+# Dòng dưới chỉ dùng được trên x86_64 (máy dev để test):
+tflite-runtime==2.14.0
+
+# Tính toán mảng — cần cho sliding window shape [1, N, 4]
+numpy==1.26.4

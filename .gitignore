@@ -1,0 +1,26 @@
+# Bỏ qua môi trường ảo (thủ phạm dọn rác số 1)
+venv/
+env/
+.env
+
+# Bỏ qua thư mục cache của hệ thống
+__pycache__/
+*.pyc
+
+# Bỏ qua model AI và Dataset nặng
+*.pt
+*.h5
+*.csv
+dataset/
+
+# Bỏ qua video/ảnh test
+*.mp4
+*.avi
+*.jpg
+*.png
+
+# Chan data training
+*.json
+iot_safety_system/tools/training/data/
+
+*.pkl

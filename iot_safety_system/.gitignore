@@ -1,0 +1,79 @@
+# ==========================================
+# C/C++ & PlatformIO Build Artifacts
+# ==========================================
+*.o
+*.a
+*.elf
+*.bin
+*.hex
+*.map
+*.d
+build/
+.pio/
+.piolibdeps/
+
+# ==========================================
+# AI Model Binaries (tracked by Git LFS)
+# ==========================================
+*.tflite
+*.onnx
+*.pb
+*.h5
+
+# ==========================================
+# Python & Virtual Environments
+# ==========================================
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+*.egg
+
+# ==========================================
+# CƠ SỞ DỮ LIỆU LOCAL (THÊM MỚI BẮT BUỘC)
+# ==========================================
+*.sqlite
+*.sqlite3
+*.db
+*.db3
+instance/
+
+# ==========================================
+# KIỂM THỬ & AI TRAINING (THÊM MỚI BẮT BUỘC)
+# ==========================================
+.pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ==========================================
+# Data (raw sensor data - do not commit)
+# ==========================================
+src/ai_model/data/raw/*
+src/ai_model/data/processed/*
+!src/ai_model/data/raw/.gitkeep
+!src/ai_model/data/processed/.gitkeep
+
+# ==========================================
+# OS & IDE
+# ==========================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ==========================================
+# Logs & Secrets
+# ==========================================
+*.log
+logs/
+*.env
+*.env.local
+secrets/

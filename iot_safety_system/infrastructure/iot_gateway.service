@@ -1,0 +1,19 @@
+[Unit]
+Description=IoT Safety System Edge Gateway
+After=network.target
+
+[Service]
+# Đổi 'pi' thành tên user thực tế trên Raspberry Pi của cậu
+User=pi
+WorkingDirectory=/home/pi/iot_safety_system/src/edge_gateway
+Environment="UART_PORT=/dev/ttyAMA0"
+Environment="FLASK_PORT=5000"
+
+# Lệnh khởi chạy thông qua môi trường ảo
+ExecStart=/home/pi/iot_safety_system/src/edge_gateway/venv/bin/python app_main.py
+
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

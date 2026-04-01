@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IoT Safety Dashboard</title>
+  <!-- Bootstrap 5 -->
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+        integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN"
+        crossorigin="anonymous">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    body { background-color: #0f1117; color: #e0e0e0; }
+    .navbar { background-color: #1a1d27 !important; border-bottom: 1px solid #2a2d3e; }
+    .card {
+      background-color: #1a1d27;
+      border: 1px solid #2a2d3e;
+      border-radius: 12px;
+    }
+    .card-header { background-color: transparent; border-bottom: 1px solid #2a2d3e; }
+    .sensor-value { font-size: 2.2rem; font-weight: 700; }
+    .sensor-unit  { font-size: 0.9rem; color: #8b8fa8; }
+    .badge-auto   { background-color: #198754; }
+    .badge-manual { background-color: #dc3545; }
+    .status-dot   { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot-green    { background-color: #28a745; box-shadow: 0 0 6px #28a745; }
+    .dot-red      { background-color: #dc3545; box-shadow: 0 0 6px #dc3545; }
+    .dot-gray     { background-color: #6c757d; }
+    .chart-container { position: relative; height: 240px; }
+    #manual-controls .form-range { accent-color: #0d6efd; }
+    .prediction-card { border-left: 4px solid #0d6efd; }
+    .warning-card     { border-left: 4px solid #ffc107; }
+  </style>
+</head>
+<body>
+
+<!-- ===== NAVBAR ===== -->
+<nav class="navbar navbar-dark px-3 py-2">
+  <span class="navbar-brand fw-bold">
+    <i class="bi bi-cpu me-2"></i>IoT Safety Dashboard
+  </span>
+  <div class="d-flex align-items-center gap-3">
+    <span id="status-uart" class="d-flex align-items-center gap-1 small">
+      <span class="status-dot dot-gray" id="dot-uart"></span>
+      <span id="txt-uart">Đang kết nối...</span>
+    </span>
+    <span class="badge" id="mode-badge">AUTO</span>
+    <span class="text-muted small" id="uptime-txt"></span>
+  </div>
+</nav>
+
+<div class="container-fluid py-3 px-3">
+
+  <!-- ===== ROW 1: SENSOR CARDS ===== -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="sensor-unit mb-1"><i class="bi bi-thermometer-half me-1"></i>Nhiệt độ</div>
+        <div class="sensor-value text-warning" id="val-temp">--</div>
+        <div class="sensor-unit">°C</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="sensor-unit mb-1"><i class="bi bi-droplet me-1"></i>Độ ẩm</div>
+        <div class="sensor-value text-info" id="val-hum">--</div>
+        <div class="sensor-unit">%RH</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="sensor-unit mb-1"><i class="bi bi-cloud me-1"></i>CO₂</div>
+        <div class="sensor-value text-danger" id="val-co2">--</div>
+        <div class="sensor-unit">ppm</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="sensor-unit mb-1"><i class="bi bi-brightness-high me-1"></i>Ánh sáng</div>
+        <div class="sensor-value text-light" id="val-light">--</div>
+        <div class="sensor-unit">raw</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <!-- ===== ACTUATORS ===== -->
+    <div class="col-md-4">
+      <div class="card h-100 p-3">
+        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
+          <i class="bi bi-fan me-1"></i>Actuators
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span>Quạt</span>
+          <span class="fw-bold" id="act-fan">-- %</span>
+        </div>
+        <div class="progress mb-3" style="height:8px;">
+          <div class="progress-bar bg-primary" id="fan-bar" role="progressbar" style="width:0%"></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center">
+          <span>Đèn LED</span>
+          <span class="badge" id="act-led">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== AI PREDICTION ===== -->
+    <div class="col-md-4">
+      <div class="card h-100 p-3 prediction-card">
+        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
+          <i class="bi bi-robot me-1"></i>AI Dự đoán (10 phút)
+        </div>
+        <div class="d-flex justify-content-between mb-2">
+          <span class="text-muted">Nhiệt độ</span>
+          <span class="fw-bold text-warning" id="pred-temp">--</span>
+        </div>
+        <div class="d-flex justify-content-between mb-2">
+          <span class="text-muted">CO₂</span>
+          <span class="fw-bold text-danger" id="pred-co2">--</span>
+        </div>
+        <div class="d-flex justify-content-between">
+          <span class="text-muted">Gợi ý</span>
+          <span class="badge bg-info" id="pred-action">--</span>
+        </div>
+        <div class="mt-2">
+          <span class="status-dot me-1" id="dot-ai"></span>
+          <span class="small text-muted" id="ai-status-txt">Window chưa đủ mẫu</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== SYSTEM INFO ===== -->
+    <div class="col-md-4">
+      <div class="card h-100 p-3">
+        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
+          <i class="bi bi-info-circle me-1"></i>Hệ thống
+        </div>
+        <div class="small">
+          <div class="d-flex justify-content-between mb-1">
+            <span class="text-muted">Window AI</span>
+            <span id="sys-window">--/10</span>
+          </div>
+          <div class="d-flex justify-content-between mb-1">
+            <span class="text-muted">DB Size</span>
+            <span id="sys-db">-- MB</span>
+          </div>
+          <div class="d-flex justify-content-between mb-1">
+            <span class="text-muted">Uptime</span>
+            <span id="sys-uptime">--</span>
+          </div>
+          <div class="d-flex justify-content-between">
+            <span class="text-muted">Cập nhật lúc</span>
+            <span id="sys-ts" class="text-truncate" style="max-width:120px">--</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ROW 3: CONTROL PANEL ===== -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-4">
+      <div class="card p-3">
+        <div class="card-header pb-2 mb-3 fw-bold small text-uppercase text-muted">
+          <i class="bi bi-toggles me-1"></i>Chế độ điều khiển
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-success flex-fill" id="btn-auto" onclick="setMode('AUTO')">
+            <i class="bi bi-robot me-1"></i>AUTO
+          </button>
+          <button class="btn btn-outline-danger flex-fill" id="btn-manual" onclick="setMode('MANUAL')">
+            <i class="bi bi-hand-index me-1"></i>MANUAL
+          </button>
+        </div>
+        <div class="mt-2 small text-muted" id="mode-desc">AI đang nắm quyền điều khiển</div>
+      </div>
+    </div>
+
+    <div class="col-md-8" id="manual-controls" style="display:none">
+      <div class="card p-3">
+        <div class="card-header pb-2 mb-3 fw-bold small text-uppercase text-muted">
+          <i class="bi bi-sliders me-1"></i>Điều khiển thủ công
+        </div>
+        <div class="row g-3">
+          <div class="col-sm-4">
+            <label class="form-label small">Quạt: <span id="fan-label">50</span>%</label>
+            <input type="range" class="form-range" id="fan-slider" min="0" max="100" value="50"
+                   oninput="document.getElementById('fan-label').textContent=this.value">
+            <button class="btn btn-sm btn-primary w-100 mt-1" onclick="sendCmd('SET_FAN', parseInt(document.getElementById('fan-slider').value))">
+              Gửi
+            </button>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small">Đèn LED</label>
+            <div class="d-flex gap-2 mt-2">
+              <button class="btn btn-sm btn-warning flex-fill" onclick="sendCmd('SET_LED', 1)">
+                <i class="bi bi-lightbulb-fill"></i> Bật
+              </button>
+              <button class="btn btn-sm btn-secondary flex-fill" onclick="sendCmd('SET_LED', 0)">
+                <i class="bi bi-lightbulb"></i> Tắt
+              </button>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label small">Setpoint nhiệt: <span id="temp-label">28</span>°C</label>
+            <input type="range" class="form-range" id="temp-slider" min="15" max="40" value="28" step="0.5"
+                   oninput="document.getElementById('temp-label').textContent=parseFloat(this.value).toFixed(1)">
+            <button class="btn btn-sm btn-warning w-100 mt-1"
+                    onclick="sendCmd('SET_TEMP', parseFloat(document.getElementById('temp-slider').value))">
+              Gửi
+            </button>
+          </div>
+        </div>
+        <div class="mt-2 small" id="cmd-feedback"></div>
+      </div>
+    </div>
+
+    <div class="col-md-8" id="auto-placeholder">
+      <div class="card p-3 h-100 d-flex align-items-center justify-content-center text-muted">
+        <i class="bi bi-robot fs-1 mb-2"></i>
+        <div>AI đang tự động điều khiển. Chuyển sang MANUAL để can thiệp.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ROW 4: CHARTS ===== -->
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="card p-3">
+        <div class="card-header pb-2 mb-2 fw-bold small text-muted">
+          <i class="bi bi-graph-up me-1"></i>Nhiệt độ & Độ ẩm (1h)
+        </div>
+        <div class="chart-container">
+          <canvas id="chart-temp"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card p-3">
+        <div class="card-header pb-2 mb-2 fw-bold small text-muted">
+          <i class="bi bi-graph-up me-1"></i>CO₂ & Quạt (1h)
+        </div>
+        <div class="chart-container">
+          <canvas id="chart-co2"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<!-- Toast notification -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index:9999">
+  <div id="toast-msg" class="toast align-items-center text-white border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="toast-body">--</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"
+        crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script src="/static/dashboard.js"></script>
+</body>
+</html>
