@@ -1,4 +1,5 @@
 #include "uart_protocol.h"
+#include "stm32f4xx_hal.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -82,6 +83,15 @@ void uart_build_ack_frame(char *buf, uint16_t len,
 }
 
 /* ------------------------------------------------------------------ */
+
+void uart_poll_transmit(const char *str, uint16_t len)
+{
+    for (uint16_t i = 0; i < len; i++) {
+        while (!(USART2->SR & USART_SR_TXE)) {}
+        USART2->DR = (uint8_t)str[i];
+    }
+    while (!(USART2->SR & USART_SR_TC)) {}
+}
 
 uint8_t uart_parse_cmd_frame(const char *frame,
                              char action[12], char value[12])

@@ -15,101 +15,101 @@ extern SemaphoreHandle_t  xSensorMutex;
 extern SensorState_t      gSensorState;
 
 /* ------------------------------------------------------------------ */
-/* DHT22 — Bit-bang trên PA4 (KHÔNG dùng PA0 — nút USER)              */
+/* DHT11 — Bit-bang trên PA4 (KHÔNG dùng PA0 — nút USER)              */
 /* ------------------------------------------------------------------ */
-#define DHT22_GPIO_PORT   GPIOA
-#define DHT22_GPIO_PIN    GPIO_PIN_4
+#define DHT11_GPIO_PORT   GPIOA
+#define DHT11_GPIO_PIN    GPIO_PIN_4
 
-/* DWT cycle counter cho delay microsecond */
-static void dht22_delay_us(uint32_t us)
+/* DWT microsecond delay — KHÔNG thay bằng vTaskDelay (quá thô)       */
+static void delay_us(uint32_t us)
 {
     uint32_t start = DWT->CYCCNT;
     uint32_t ticks = us * (SystemCoreClock / 1000000U);
     while ((DWT->CYCCNT - start) < ticks) {}
 }
 
-static void dht22_set_output(void)
+/**
+ * dht11_read — đọc DHT11 trên PA4.
+ * KHÔNG gọi uart_print/log bên trong — gây miss 40 bits.
+ * @return 0=OK, 1=NoResp_low, 2=NoResp_high, 3=NoResp_end,
+ *         4=Bit_timeout, 6=Checksum_fail
+ */
+static int dht11_read(uint8_t *temp_out, uint8_t *hum_out)
 {
+    uint8_t data[5] = {0};
     GPIO_InitTypeDef g = {0};
-    g.Pin   = DHT22_GPIO_PIN;
+    uint32_t timeout;
+
+    /* Bước 1: MCU kéo thấp 20ms — DHT11 cần 18–30ms */
+    g.Pin   = DHT11_GPIO_PIN;
     g.Mode  = GPIO_MODE_OUTPUT_PP;
     g.Pull  = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(DHT22_GPIO_PORT, &g);
-}
+    HAL_GPIO_Init(DHT11_GPIO_PORT, &g);
+    HAL_GPIO_WritePin(DHT11_GPIO_PORT, DHT11_GPIO_PIN, GPIO_PIN_RESET);
+    delay_us(20000);
 
-static void dht22_set_input(void)
-{
-    GPIO_InitTypeDef g = {0};
-    g.Pin  = DHT22_GPIO_PIN;
+    /* Bước 2: Chuyển sang INPUT+PULLUP ngay — KHÔNG qua OUTPUT_HIGH.
+     * Nếu set OUTPUT_HIGH trước INPUT → fight với DHT11 đang kéo LOW
+     * → DHT11 confuse, không phát data. */
     g.Mode = GPIO_MODE_INPUT;
     g.Pull = GPIO_PULLUP;
-    HAL_GPIO_Init(DHT22_GPIO_PORT, &g);
-}
+    HAL_GPIO_Init(DHT11_GPIO_PORT, &g);
 
-/**
- * @return 1 nếu đọc thành công, 0 nếu lỗi (timeout hoặc checksum sai)
- */
-static uint8_t dht22_read(float *temp_out, float *hum_out)
-{
-    uint8_t data[5] = {0};
-    uint32_t timeout;
-
-    /* Bước 1: MCU kéo thấp ≥ 1ms để báo hiệu start */
-    dht22_set_output();
-    HAL_GPIO_WritePin(DHT22_GPIO_PORT, DHT22_GPIO_PIN, GPIO_PIN_RESET);
-    dht22_delay_us(1200);
-    HAL_GPIO_WritePin(DHT22_GPIO_PORT, DHT22_GPIO_PIN, GPIO_PIN_SET);
-    dht22_delay_us(30);
-    dht22_set_input();
-
-    /* Bước 2: Chờ DHT response low (~80us) */
+    /* Chờ line lên HIGH (pull-up kéo lên ~5–10µs) */
     timeout = 10000;
-    while (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_SET) {
-        if (--timeout == 0) return 0;
-    }
-    /* Chờ DHT response high (~80us) */
-    timeout = 10000;
-    while (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_RESET) {
-        if (--timeout == 0) return 0;
-    }
-    /* Chờ DHT response high kết thúc */
-    timeout = 10000;
-    while (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_SET) {
-        if (--timeout == 0) return 0;
+    while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_RESET) {
+        if (--timeout == 0) break;
     }
 
-    /* Bước 3: Đọc 40 bit (5 byte) */
-    for (int byte_i = 0; byte_i < 5; byte_i++) {
-        for (int bit_i = 7; bit_i >= 0; bit_i--) {
-            /* Chờ low phase (~50us) kết thúc */
-            timeout = 10000;
-            while (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_RESET) {
-                if (--timeout == 0) return 0;
+    /* Handshake: chờ DHT kéo LOW (~30µs sau release) */
+    timeout = 200000;
+    while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_SET) {
+        if (--timeout == 0) return 1;
+    }
+    /* Chờ DHT LOW kết thúc (~80µs) */
+    timeout = 200000;
+    while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_RESET) {
+        if (--timeout == 0) return 2;
+    }
+    /* Chờ DHT HIGH kết thúc (~80µs) */
+    timeout = 200000;
+    while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_SET) {
+        if (--timeout == 0) return 3;
+    }
+
+    /* Bước 3: Đọc 40 bit — fixed-delay 30µs approach.
+     * bit "0": HIGH ~19µs → tại 30µs đã LOW  → đọc 0
+     * bit "1": HIGH ~50µs → tại 30µs còn HIGH → đọc 1    */
+    for (int i = 0; i < 5; i++) {
+        for (int j = 7; j >= 0; j--) {
+            /* Chờ rising edge (kết thúc preamble LOW ~50µs) */
+            timeout = 200000;
+            while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_RESET) {
+                if (--timeout == 0) return 4;
             }
-            /* Đo thời gian high: <28us = 0, >50us = 1 */
-            dht22_delay_us(40);
-            if (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_SET) {
-                data[byte_i] |= (1U << bit_i);
-                /* Chờ high kết thúc */
-                timeout = 10000;
-                while (HAL_GPIO_ReadPin(DHT22_GPIO_PORT, DHT22_GPIO_PIN) == GPIO_PIN_SET) {
-                    if (--timeout == 0) return 0;
-                }
+            /* Sampling point: delay 30µs */
+            delay_us(30);
+            /* Sample: bit 1 nếu pin còn HIGH */
+            if (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_SET) {
+                data[i] |= (1U << j);
+            }
+            /* Bắt buộc chờ pin về LOW để sync cho bit kế tiếp */
+            timeout = 200000;
+            while (HAL_GPIO_ReadPin(DHT11_GPIO_PORT, DHT11_GPIO_PIN) == GPIO_PIN_SET) {
+                if (--timeout == 0) break;
             }
         }
     }
 
     /* Bước 4: Verify checksum */
-    if (data[4] != ((data[0] + data[1] + data[2] + data[3]) & 0xFF)) return 0;
+    uint8_t sum = data[0] + data[1] + data[2] + data[3];
+    if (data[4] != (sum & 0xFF)) return 6;
 
-    /* Bước 5: Decode — DHT22 dùng 16-bit có dấu cho temp */
-    uint16_t hum_raw  = ((uint16_t)data[0] << 8) | data[1];
-    uint16_t temp_raw = ((uint16_t)(data[2] & 0x7F) << 8) | data[3];
-    *hum_out  = hum_raw  / 10.0f;
-    *temp_out = (data[2] & 0x80) ? -(temp_raw / 10.0f) : (temp_raw / 10.0f);
-
-    return 1;
+    /* Bước 5: Decode — DHT11 trả về uint8_t trực tiếp (không /10) */
+    *hum_out  = data[0];
+    *temp_out = data[2];
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,7 +128,7 @@ static uint8_t ccs811_init(void)
     if (HAL_I2C_Master_Transmit(&hi2c1, CCS811_I2C_ADDR, &cmd, 1, 50) != HAL_OK) {
         return 0;
     }
-    HAL_Delay(10);
+    vTaskDelay(pdMS_TO_TICKS(10));  /* Dùng vTaskDelay, KHÔNG HAL_Delay (có thể hang) */
 
     /* Set measurement mode 1 (every 1s) */
     uint8_t buf[2] = {CCS811_REG_MEAS, 0x10};
@@ -160,9 +160,6 @@ static uint16_t ldr_read_raw(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
 
 void SensorTask_Init(void)
 {
@@ -171,7 +168,16 @@ void SensorTask_Init(void)
     DWT->CYCCNT = 0;
     DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
 
-    ccs811_init();
+    /* Init PA4 = INPUT + PULLUP TRƯỚC scheduler.
+     * DHT11 spec: DATA phải HIGH ≥1s trước lần đọc đầu.
+     * Nếu PA4 floating khi board reset → DHT11 thấy LOW → locked state. */
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    GPIO_InitTypeDef g = {0};
+    g.Pin   = DHT11_GPIO_PIN;
+    g.Mode  = GPIO_MODE_INPUT;
+    g.Pull  = GPIO_PULLUP;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(DHT11_GPIO_PORT, &g);
 }
 
 /* ------------------------------------------------------------------ */
@@ -179,18 +185,45 @@ void SensorTask_Init(void)
 void SensorTask_Run(void *pvParam)
 {
     (void)pvParam;
-    static uint8_t ccs811_ok = 1;
 
-    /* Đọc thất bại lần đầu → vẫn tiếp tục với giá trị 0 */
-    SensorTask_Init();
+    /* SensorTask_Init() đã được gọi trong main() trước scheduler.
+     * Không gọi lại ở đây để tránh reset DWT->CYCCNT khi đang chạy. */
+
+    uint8_t ccs811_ok = ccs811_init();
+
+    /* DHT11 warmup (2s) ĐÃ xảy ra trong main() qua HAL_Delay(2000)
+     * trước khi vTaskStartScheduler(). Không cần delay thêm ở đây. */
+
+    uint32_t dht_fail_count = 0;
 
     for (;;) {
-        float temp = 0.0f, hum = 0.0f;
+        uint8_t dht_temp = 0, dht_hum = 0;
+
+        /* DHT11 — taskENTER_CRITICAL: disable IRQ hoàn toàn 24ms
+         * (điều kiện giống test firmware đã hoạt động thành công).
+         * vTaskSuspendAll không đủ — USART2 IRQ vẫn có thể gây jitter. */
+        taskENTER_CRITICAL();
+        int dht_result = dht11_read(&dht_temp, &dht_hum);
+        taskEXIT_CRITICAL();
+
+        if (dht_result != 0) {
+            dht_fail_count++;
+            /* DEBUG: ghi error code vào temperature dưới dạng số âm
+             * Đọc DATA frame: temp=-1 → NoResp_low, -2 → NoResp_high,
+             *                  -3 → NoResp_end, -4 → Bit_timeout, -6 → Checksum */
+            if (xSemaphoreTake(xSensorMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+                gSensorState.temperature = -(float)dht_result;
+                xSemaphoreGive(xSensorMutex);
+            }
+            /* DHT11 spec: ≥1s giữa các lần đọc */
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+
+        dht_fail_count = 0;  /* Reset counter khi OK */
+
         uint16_t co2   = 400;
         uint16_t light = 0;
-
-        /* DHT22 — giữ giá trị cũ nếu lỗi */
-        dht22_read(&temp, &hum);
 
         /* CCS811 */
         if (ccs811_ok) {
@@ -202,13 +235,14 @@ void SensorTask_Run(void *pvParam)
 
         /* Ghi vào SensorState dưới Mutex */
         if (xSemaphoreTake(xSensorMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-            gSensorState.temperature = temp;
-            gSensorState.humidity    = hum;
+            gSensorState.temperature = (float)dht_temp;
+            gSensorState.humidity    = (float)dht_hum;
             gSensorState.co2_ppm     = co2;
             gSensorState.light_raw   = light;
             xSemaphoreGive(xSensorMutex);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        /* DHT11 cần ≥2s giữa các lần đọc */
+        vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }

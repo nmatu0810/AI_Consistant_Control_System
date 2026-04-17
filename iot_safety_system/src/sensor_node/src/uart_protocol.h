@@ -42,4 +42,10 @@ void uart_build_ack_frame(char *buf, uint16_t len,
 uint8_t uart_parse_cmd_frame(const char *frame,
                              char action[12], char value[12]);
 
+/**
+ * @brief Gửi chuỗi qua USART2 bằng polling trực tiếp thanh ghi TXE/TC.
+ *        Bypass HAL state machine — an toàn khi dùng song song với RX interrupt.
+ */
+void uart_poll_transmit(const char *str, uint16_t len);
+
 #endif /* UART_PROTOCOL_H */

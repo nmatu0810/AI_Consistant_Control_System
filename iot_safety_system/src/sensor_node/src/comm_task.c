@@ -32,12 +32,6 @@ static volatile uint16_t s_tail = 0;   /* Task đọc */
 static volatile uint8_t s_rx_byte;
 
 /* ------------------------------------------------------------------ */
-/* Static task storage                                                 */
-/* ------------------------------------------------------------------ */
-static StackType_t  s_stack[COMM_TASK_STACK_DEPTH];
-static StaticTask_t s_tcb;
-
-/* ------------------------------------------------------------------ */
 /* Gọi từ HAL_UART_RxCpltCallback                                     */
 /* ------------------------------------------------------------------ */
 void CommTask_ISR_PushByte(uint8_t byte,
@@ -86,8 +80,7 @@ static void send_ack(const char *action, const char *value)
     uart_build_ack_frame(frame, sizeof(frame), action, value);
 
     if (xSemaphoreTake(xUartTxMutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        HAL_UART_Transmit(&huart2, (uint8_t *)frame,
-                          (uint16_t)strlen(frame), 200);
+        uart_poll_transmit(frame, (uint16_t)strlen(frame));
         xSemaphoreGive(xUartTxMutex);
     }
 }
@@ -117,9 +110,28 @@ void CommTask_Run(void *pvParam)
 
         ring_pop_frame(frame, sizeof(frame));
 
+        /* --- DEBUG LOG --- */
+        char dbg[128];
+        snprintf(dbg, sizeof(dbg), "DEBUG: RX Frame=[%s]\n", frame);
+        if (xSemaphoreTake(xUartTxMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            uart_poll_transmit(dbg, (uint16_t)strlen(dbg));
+            xSemaphoreGive(xUartTxMutex);
+        }
+
         /* Parse và kiểm tra checksum */
         if (!uart_parse_cmd_frame(frame, action, value)) {
+            snprintf(dbg, sizeof(dbg), "DEBUG: Parse Failed (Checksum mismatch or Invalid Format)\n");
+            if (xSemaphoreTake(xUartTxMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+                uart_poll_transmit(dbg, (uint16_t)strlen(dbg));
+                xSemaphoreGive(xUartTxMutex);
+            }
             continue;   /* Drop frame lỗi, không thay đổi config */
+        }
+        
+        snprintf(dbg, sizeof(dbg), "DEBUG: Parse OK: CMD=%s, VAL=%s\n", action, value);
+        if (xSemaphoreTake(xUartTxMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            uart_poll_transmit(dbg, (uint16_t)strlen(dbg));
+            xSemaphoreGive(xUartTxMutex);
         }
 
         /* Xử lý từng ACTION */

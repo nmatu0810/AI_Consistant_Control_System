@@ -15,7 +15,7 @@
 /* ================================================================== */
 UART_HandleTypeDef  huart2;
 I2C_HandleTypeDef   hi2c1;
-I2C_HandleTypeDef   hi2c2;
+SPI_HandleTypeDef   hspi1;
 ADC_HandleTypeDef   hadc1;
 TIM_HandleTypeDef   htim3;
 IWDG_HandleTypeDef  hiwdg;
@@ -63,7 +63,7 @@ static void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_Init(void);
 static void MX_I2C1_Init(void);
-static void MX_I2C2_Init(void);
+static void MX_SPI1_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_TIM3_Init(void);
 static void MX_IWDG_Init(void);
@@ -87,10 +87,10 @@ int main(void)
     MX_GPIO_Init();
     MX_USART2_Init();
     MX_I2C1_Init();
-    MX_I2C2_Init();
+    MX_SPI1_Init();
     MX_ADC1_Init();
     MX_TIM3_Init();
-    MX_IWDG_Init();
+    /* MX_IWDG_Init(); — tạm disable để debug, bật lại sau */
 
     /* Tạo Mutex tĩnh */
     xSensorMutex  = xSemaphoreCreateMutexStatic(&s_sensor_mutex_buf);
@@ -98,6 +98,16 @@ int main(void)
     xUartTxMutex  = xSemaphoreCreateMutexStatic(&s_uart_tx_mutex_buf);
 
     /* Tạo Task tĩnh */
+    /* Init PA4 PULLUP trước scheduler — DHT11 cần DATA=HIGH ≥1s trước lần đọc đầu */
+    SensorTask_Init();
+    /* Bare-metal 2s DWT wait — KHÔNG dùng HAL_Delay (SysTick bị FreeRTOS port
+     * override nên HAL_GetTick() không tăng → HAL_Delay hàng mãi). */
+    {
+        uint32_t _s = DWT->CYCCNT;
+        uint32_t _w = 2000000UL * (SystemCoreClock / 1000000UL);
+        while ((DWT->CYCCNT - _s) < _w) {}
+    }
+
     xTaskCreateStatic(SensorTask_Run,  "Sensor",  SENSOR_TASK_STACK_DEPTH,
                       NULL, SENSOR_TASK_PRIORITY,  s_sensor_stack,  &s_sensor_tcb);
 
@@ -171,6 +181,16 @@ static void MX_GPIO_Init(void)
     g.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOD, &g);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_0, GPIO_PIN_RESET);
+
+    /* OLED control pins: PB0=RES, PB1=DC, PB2=CS — output push-pull */
+    g.Pin   = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2;
+    g.Mode  = GPIO_MODE_OUTPUT_PP;
+    g.Pull  = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOB, &g);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, GPIO_PIN_SET);   /* RES high */
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1, GPIO_PIN_SET);   /* DC high */
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_2, GPIO_PIN_SET);   /* CS high (deselect) */
 }
 
 /* ================================================================== */
@@ -231,29 +251,32 @@ static void MX_I2C1_Init(void)
 }
 
 /* ================================================================== */
-/* I2C2: PB10=SCL, PB11=SDA — SSD1306 OLED, 400kHz                   */
+/* SPI1: PA5=SCK, PA7=MOSI — SSD1306 OLED 7-pin, software CS         */
 /* ================================================================== */
-static void MX_I2C2_Init(void)
+static void MX_SPI1_Init(void)
 {
-    __HAL_RCC_I2C2_CLK_ENABLE();
+    __HAL_RCC_SPI1_CLK_ENABLE();
 
     GPIO_InitTypeDef g = {0};
-    g.Pin       = GPIO_PIN_10 | GPIO_PIN_11;
-    g.Mode      = GPIO_MODE_AF_OD;
+    g.Pin       = GPIO_PIN_5 | GPIO_PIN_7;
+    g.Mode      = GPIO_MODE_AF_PP;
     g.Pull      = GPIO_NOPULL;
-    g.Speed     = GPIO_SPEED_FREQ_HIGH;
-    g.Alternate = GPIO_AF4_I2C2;
-    HAL_GPIO_Init(GPIOB, &g);
+    g.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    g.Alternate = GPIO_AF5_SPI1;
+    HAL_GPIO_Init(GPIOA, &g);
 
-    hi2c2.Instance             = I2C2;
-    hi2c2.Init.ClockSpeed      = 400000;
-    hi2c2.Init.DutyCycle       = I2C_DUTYCYCLE_2;
-    hi2c2.Init.OwnAddress1     = 0;
-    hi2c2.Init.AddressingMode  = I2C_ADDRESSINGMODE_7BIT;
-    hi2c2.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
-    hi2c2.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
-    hi2c2.Init.NoStretchMode   = I2C_NOSTRETCH_DISABLE;
-    HAL_I2C_Init(&hi2c2);
+    hspi1.Instance               = SPI1;
+    hspi1.Init.Mode              = SPI_MODE_MASTER;
+    hspi1.Init.Direction         = SPI_DIRECTION_2LINES;
+    hspi1.Init.DataSize          = SPI_DATASIZE_8BIT;
+    hspi1.Init.CLKPolarity       = SPI_POLARITY_LOW;
+    hspi1.Init.CLKPhase          = SPI_PHASE_1EDGE;
+    hspi1.Init.NSS               = SPI_NSS_SOFT;
+    hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16; /* APB2 84MHz/16 = 5.25MHz */
+    hspi1.Init.FirstBit          = SPI_FIRSTBIT_MSB;
+    hspi1.Init.TIMode            = SPI_TIMODE_DISABLE;
+    hspi1.Init.CRCCalculation    = SPI_CRCCALCULATION_DISABLE;
+    HAL_SPI_Init(&hspi1);
 }
 
 /* ================================================================== */
@@ -363,6 +386,15 @@ void vApplicationGetTimerTaskMemory(StaticTask_t **ppxTimerTaskTCBBuffer,
     *ppxTimerTaskTCBBuffer   = &s_timer_tcb;
     *ppxTimerTaskStackBuffer = s_timer_stack;
     *pulTimerTaskStackSize   = configTIMER_TASK_STACK_DEPTH;
+}
+
+/* ================================================================== */
+/* Tick hook — gọi HAL_IncTick() mỗi FreeRTOS tick                   */
+/* SysTick_Handler alias vào xPortSysTickHandler qua FreeRTOSConfig  */
+/* ================================================================== */
+void vApplicationTickHook(void)
+{
+    HAL_IncTick();
 }
 
 /* ================================================================== */

@@ -10,26 +10,28 @@
 /* ------------------------------------------------------------------ */
 /* Extern — khai báo trong main.c                                      */
 /* ------------------------------------------------------------------ */
-extern I2C_HandleTypeDef hi2c2;
+extern SPI_HandleTypeDef hspi1;
 extern SemaphoreHandle_t xSensorMutex;
 extern SensorState_t     gSensorState;
 
 /* ------------------------------------------------------------------ */
-/* SSD1306 128x64 — I2C2 (PB10/PB11)                                  */
+/* SSD1306 128x64 — SPI1 (PA5=SCK, PA7=MOSI)                         */
+/* Control pins: PB0=RES, PB1=DC, PB2=CS                             */
 /* ------------------------------------------------------------------ */
-#define SSD1306_I2C_ADDR    (0x3C << 1)
-#define SSD1306_WIDTH       128
-#define SSD1306_PAGES       8
-#define SSD1306_CMD_STREAM  0x00
-#define SSD1306_DATA_STREAM 0x40
+#define OLED_RES_LOW()   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, GPIO_PIN_RESET)
+#define OLED_RES_HIGH()  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0, GPIO_PIN_SET)
+#define OLED_DC_CMD()    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1, GPIO_PIN_RESET)
+#define OLED_DC_DATA()   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1, GPIO_PIN_SET)
+#define OLED_CS_SELECT() HAL_GPIO_WritePin(GPIOB, GPIO_PIN_2, GPIO_PIN_RESET)
+#define OLED_CS_DESEL()  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_2, GPIO_PIN_SET)
 
-/* Framebuffer: 128 cols × 8 pages */
-static uint8_t s_fb[SSD1306_PAGES][SSD1306_WIDTH];
+#define SSD1306_WIDTH   128
+#define SSD1306_PAGES   8
+
 static uint8_t s_init_done = 0;
 
 /* ------------------------------------------------------------------ */
 /* Font 5×8 — printable ASCII 0x20-0x7E                               */
-/* Mỗi char: 5 byte (5 cột, 8 pixel/cột, bit0=top)                   */
 /* ------------------------------------------------------------------ */
 static const uint8_t font5x8[][5] = {
     {0x00,0x00,0x00,0x00,0x00}, /* ' ' 0x20 */
@@ -130,16 +132,36 @@ static const uint8_t font5x8[][5] = {
 };
 
 /* ------------------------------------------------------------------ */
-/* SSD1306 Low-level                                                   */
+/* SSD1306 SPI Low-level                                               */
 /* ------------------------------------------------------------------ */
-static HAL_StatusTypeDef ssd1306_send_cmd(uint8_t cmd)
+static void ssd1306_write_cmd(uint8_t cmd)
 {
-    uint8_t buf[2] = {SSD1306_CMD_STREAM, cmd};
-    return HAL_I2C_Master_Transmit(&hi2c2, SSD1306_I2C_ADDR, buf, 2, 10);
+    OLED_CS_SELECT();
+    OLED_DC_CMD();
+    HAL_SPI_Transmit(&hspi1, &cmd, 1, 10);
+    OLED_CS_DESEL();
+}
+
+static void ssd1306_write_data(uint8_t *buf, uint16_t len)
+{
+    OLED_CS_SELECT();
+    OLED_DC_DATA();
+    HAL_SPI_Transmit(&hspi1, buf, len, 50);
+    OLED_CS_DESEL();
+}
+
+static void ssd1306_reset(void)
+{
+    OLED_RES_LOW();
+    HAL_Delay(10);
+    OLED_RES_HIGH();
+    HAL_Delay(10);
 }
 
 static void ssd1306_init_sequence(void)
 {
+    ssd1306_reset();
+
     static const uint8_t cmds[] = {
         0xAE,       /* Display OFF */
         0xD5, 0x80, /* Clock divide */
@@ -159,56 +181,41 @@ static void ssd1306_init_sequence(void)
         0xAF,       /* Display ON */
     };
     for (uint16_t i = 0; i < sizeof(cmds); i++) {
-        ssd1306_send_cmd(cmds[i]);
+        ssd1306_write_cmd(cmds[i]);
     }
 }
 
 static void ssd1306_set_cursor(uint8_t page, uint8_t col)
 {
-    ssd1306_send_cmd(0xB0 | (page & 0x07));
-    ssd1306_send_cmd(0x00 | (col & 0x0F));
-    ssd1306_send_cmd(0x10 | ((col >> 4) & 0x0F));
-}
-
-static void ssd1306_write_char(uint8_t page, uint8_t *col, char c)
-{
-    if (c < 0x20 || c > 0x7E) c = ' ';
-    const uint8_t *glyph = font5x8[(uint8_t)(c - 0x20)];
-
-    uint8_t buf[7]; /* control byte + 5 pixel bytes + 1 space */
-    buf[0] = SSD1306_DATA_STREAM;
-    for (uint8_t i = 0; i < 5; i++) buf[i + 1] = glyph[i];
-    buf[6] = 0x00; /* 1px gap */
-
-    ssd1306_set_cursor(page, *col);
-    HAL_I2C_Master_Transmit(&hi2c2, SSD1306_I2C_ADDR, buf, 7, 10);
-    *col += 6;
-}
-
-static void ssd1306_write_string(uint8_t page, uint8_t col, const char *str)
-{
-    while (*str) {
-        ssd1306_write_char(page, &col, *str++);
-        if (col >= SSD1306_WIDTH) break;
-    }
+    ssd1306_write_cmd(0xB0 | (page & 0x07));
+    ssd1306_write_cmd(0x00 | (col & 0x0F));
+    ssd1306_write_cmd(0x10 | ((col >> 4) & 0x0F));
 }
 
 static void ssd1306_clear(void)
 {
-    uint8_t buf[SSD1306_WIDTH + 1];
-    buf[0] = SSD1306_DATA_STREAM;
-    memset(buf + 1, 0x00, SSD1306_WIDTH);
+    uint8_t buf[SSD1306_WIDTH];
+    memset(buf, 0x00, sizeof(buf));
     for (uint8_t p = 0; p < SSD1306_PAGES; p++) {
         ssd1306_set_cursor(p, 0);
-        HAL_I2C_Master_Transmit(&hi2c2, SSD1306_I2C_ADDR, buf, SSD1306_WIDTH + 1, 50);
+        ssd1306_write_data(buf, SSD1306_WIDTH);
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* Static task storage                                                 */
-/* ------------------------------------------------------------------ */
-static StackType_t  s_stack[DISPLAY_TASK_STACK_DEPTH];
-static StaticTask_t s_tcb;
+static void ssd1306_write_string(uint8_t page, uint8_t col, const char *str)
+{
+    while (*str && col < SSD1306_WIDTH) {
+        char c = *str++;
+        if (c < 0x20 || c > 0x7E) c = ' ';
+        uint8_t glyph[6];
+        const uint8_t *src = font5x8[(uint8_t)(c - 0x20)];
+        for (uint8_t i = 0; i < 5; i++) glyph[i] = src[i];
+        glyph[5] = 0x00;  /* 1px gap */
+        ssd1306_set_cursor(page, col);
+        ssd1306_write_data(glyph, 6);
+        col += 6;
+    }
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -232,7 +239,6 @@ void DisplayTask_Run(void *pvParam)
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(DISPLAY_PERIOD_MS));
 
-        /* Lấy snapshot dữ liệu */
         if (xSemaphoreTake(xSensorMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
             snap = gSensorState;
             xSemaphoreGive(xSensorMutex);
@@ -240,7 +246,6 @@ void DisplayTask_Run(void *pvParam)
             continue;
         }
 
-        /* Hiển thị 4 dòng (page 0-3 của SSD1306) */
         snprintf(line, sizeof(line), "T:%.1fC  H:%.1f%%", snap.temperature, snap.humidity);
         ssd1306_write_string(0, 0, line);
 
