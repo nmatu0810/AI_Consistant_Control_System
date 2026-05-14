@@ -34,6 +34,22 @@ INSERT INTO sensor_readings
 VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 
+CREATE_ALERTS_SQL = """
+CREATE TABLE IF NOT EXISTS alerts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts         TEXT NOT NULL,
+    level      TEXT NOT NULL,
+    message    TEXT,
+    risk_score REAL
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts (ts);
+"""
+
+INSERT_ALERT_SQL = """
+INSERT INTO alerts (ts, level, message, risk_score)
+VALUES (?, ?, ?, ?)
+"""
+
 
 class DBManager:
     FLUSH_INTERVAL_S = 60   # Ghi batch mỗi 60 giây
@@ -56,6 +72,7 @@ class DBManager:
         try:
             with self._get_conn() as conn:
                 conn.executescript(CREATE_TABLE_SQL)
+                conn.executescript(CREATE_ALERTS_SQL)
             logger.info("DB initialized: %s (WAL mode)", self._db_path)
         except Exception as e:
             logger.error("DB init failed: %s", e)
@@ -113,7 +130,7 @@ class DBManager:
         limit   = min(max(limit, 1), 2000)
 
         sql = """
-        SELECT ts, temperature, humidity, co2_ppm, light_raw
+        SELECT ts, temperature, humidity, co2_ppm, light_raw, fan_duty
         FROM sensor_readings
         WHERE ts >= datetime('now', ?, 'localtime')
         ORDER BY ts ASC
@@ -137,3 +154,37 @@ class DBManager:
             return os.path.getsize(self._db_path) / (1024 * 1024)
         except OSError:
             return 0.0
+
+    def insert_alert(self, level: str, message: str, risk_score: float) -> None:
+        """
+        Ghi alert vào bảng alerts ngay lập tức (không cache).
+        Được gọi từ AlertManager — alert cần lưu ngay, không delay 60s.
+        """
+        from datetime import datetime, timezone
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        try:
+            with self._get_conn() as conn:
+                conn.execute(INSERT_ALERT_SQL, (ts, level, message, risk_score))
+            logger.debug("Alert saved: [%s] %s (risk=%.3f)", level, message, risk_score)
+        except Exception as e:
+            logger.error("DB insert_alert failed: %s", e)
+
+    def query_alerts(self, limit: int = 20) -> list:
+        """Trả về danh sách alerts gần nhất. Flask gọi từ GET /api/alerts."""
+        limit = min(max(limit, 1), 100)
+        sql = """
+        SELECT ts, level, message, risk_score
+        FROM alerts
+        ORDER BY ts DESC
+        LIMIT ?
+        """
+        try:
+            conn = self._get_conn()
+            conn.row_factory = sqlite3.Row
+            cursor = conn.execute(sql, (limit,))
+            rows = [dict(r) for r in cursor.fetchall()]
+            conn.close()
+            return rows
+        except Exception as e:
+            logger.error("DB query_alerts failed: %s", e)
+            return []

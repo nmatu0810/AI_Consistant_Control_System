@@ -14,9 +14,10 @@
 let chartTemp = null;
 let chartCo2  = null;
 
-// ===== Chart.js defaults cho dark theme =====
-Chart.defaults.color = "#8b8fa8";
-Chart.defaults.borderColor = "#2a2d3e";
+// ===== Chart.js defaults — IoT neon dark theme =====
+Chart.defaults.color          = "#8B90A8";
+Chart.defaults.borderColor    = "#252836";
+Chart.defaults.backgroundColor = "transparent";
 
 const CHART_OPTIONS = {
   responsive: true,
@@ -24,17 +25,33 @@ const CHART_OPTIONS = {
   animation: { duration: 300 },
   interaction: { mode: "index", intersect: false },
   plugins: {
-    legend: { labels: { boxWidth: 12, font: { size: 11 } } },
-    tooltip: { bodyFont: { size: 11 } },
+    legend: {
+      labels: {
+        boxWidth: 10,
+        font: { size: 11 },
+        color: "#C9CCD8",
+        padding: 16,
+      },
+    },
+    tooltip: {
+      backgroundColor: "#1C1F2E",
+      borderColor: "#252836",
+      borderWidth: 1,
+      titleColor: "#F3F4F6",
+      bodyColor: "#C9CCD8",
+      bodyFont: { size: 11 },
+    },
   },
   scales: {
     x: {
-      ticks: { maxTicksLimit: 8, font: { size: 10 } },
-      grid: { color: "#2a2d3e" },
+      ticks: { maxTicksLimit: 8, font: { size: 10 }, color: "#8B90A8" },
+      grid:  { color: "#1C1F2E" },
+      border: { color: "#252836" },
     },
     y: {
-      grid: { color: "#2a2d3e" },
-      ticks: { font: { size: 11 } },
+      grid:  { color: "#1C1F2E" },
+      ticks: { font: { size: 11 }, color: "#8B90A8" },
+      border: { color: "#252836" },
     },
   },
 };
@@ -96,24 +113,51 @@ async function refreshData() {
     setText("val-light", sd.light_raw   != null ? sd.light_raw              : "--");
     setText("sys-ts",    fmtTS(json.timestamp));
 
-    // CO2 warning color
+    // Auto-status panel sync
+    setText("auto-temp", sd.temperature != null ? sd.temperature.toFixed(1) + " °C" : "--");
+    setText("auto-co2",  sd.co2_ppm     != null ? sd.co2_ppm + " ppm"               : "--");
+
+    // CO2 color adaptive
     const co2El = document.getElementById("val-co2");
     if (co2El && sd.co2_ppm != null) {
-      co2El.className = sd.co2_ppm > 1000 ? "sensor-value text-danger" :
-                        sd.co2_ppm > 700  ? "sensor-value text-warning" :
-                                            "sensor-value text-success";
+      co2El.className = sd.co2_ppm > 1000 ? "sensor-value sv-co2" :
+                        sd.co2_ppm > 700  ? "sensor-value sv-co2-warn" :
+                                            "sensor-value sv-co2-ok";
     }
 
     // Actuators
     const fan = ac.fan_duty != null ? ac.fan_duty : 0;
-    setText("act-fan", fan + " %");
+    setText("act-fan",  fan + " %");
+    setText("auto-fan", fan + " %");
     document.getElementById("fan-bar").style.width = fan + "%";
 
     const ledBadge = document.getElementById("act-led");
     if (ledBadge) {
       const isOn = ac.light_status === "ON" || ac.light_status === 1;
-      ledBadge.textContent  = isOn ? "ON" : "OFF";
-      ledBadge.className    = "badge " + (isOn ? "bg-warning text-dark" : "bg-secondary");
+      ledBadge.textContent = isOn ? "ON" : "OFF";
+      ledBadge.className   = "badge fs-6 px-3 " + (isOn ? "bg-warning text-dark" : "bg-secondary");
+    }
+
+    const buzzerBadge = document.getElementById("act-buzzer");
+    const autoBuzzer = document.getElementById("auto-buzzer");
+    if (buzzerBadge && autoBuzzer) {
+      const isOn = ac.buzzer_status === "ON" || ac.buzzer_status === 1;
+      const text = isOn ? "ON" : "OFF";
+      buzzerBadge.textContent = text;
+      autoBuzzer.textContent = text;
+      buzzerBadge.className = "badge fs-6 px-3 " + (isOn ? "bg-danger" : "bg-secondary");
+      autoBuzzer.style.color = isOn ? "var(--color-danger)" : "var(--text-tertiary)";
+    }
+
+    const mistBadge = document.getElementById("act-mist");
+    const autoMist = document.getElementById("auto-mist");
+    if (mistBadge && autoMist) {
+      const isOn = ac.mist_status === "ON" || ac.mist_status === 1;
+      const text = isOn ? "ON" : "OFF";
+      mistBadge.textContent = text;
+      autoMist.textContent = text;
+      mistBadge.className = "badge fs-6 px-3 " + (isOn ? "bg-info" : "bg-secondary");
+      autoMist.style.color = isOn ? "var(--neon-cyan)" : "var(--text-tertiary)";
     }
 
     // AI Prediction
@@ -197,21 +241,21 @@ async function refreshCharts() {
             {
               label: "Nhiệt độ (°C)",
               data: temps,
-              borderColor: "#ffc107",
-              backgroundColor: "rgba(255,193,7,0.08)",
-              borderWidth: 2,
+              borderColor: "#FFD60A",
+              backgroundColor: "rgba(255,214,10,0.06)",
+              borderWidth: 2.5,
               pointRadius: 0,
-              tension: 0.3,
+              tension: 0.4,
               yAxisID: "y",
             },
             {
               label: "Độ ẩm (%RH)",
               data: hums,
-              borderColor: "#0dcaf0",
-              backgroundColor: "rgba(13,202,240,0.08)",
-              borderWidth: 2,
+              borderColor: "#00E5FF",
+              backgroundColor: "rgba(0,229,255,0.06)",
+              borderWidth: 2.5,
               pointRadius: 0,
-              tension: 0.3,
+              tension: 0.4,
               yAxisID: "y1",
             },
           ],
@@ -242,21 +286,21 @@ async function refreshCharts() {
             {
               label: "CO₂ (ppm)",
               data: co2s,
-              borderColor: "#dc3545",
-              backgroundColor: "rgba(220,53,69,0.08)",
-              borderWidth: 2,
+              borderColor: "#FF4757",
+              backgroundColor: "rgba(255,71,87,0.06)",
+              borderWidth: 2.5,
               pointRadius: 0,
-              tension: 0.3,
+              tension: 0.4,
               yAxisID: "y",
             },
             {
               label: "Quạt (%)",
               data: fans,
-              borderColor: "#0d6efd",
-              backgroundColor: "rgba(13,110,253,0.08)",
-              borderWidth: 1.5,
+              borderColor: "#2979FF",
+              backgroundColor: "rgba(41,121,255,0.06)",
+              borderWidth: 2,
               pointRadius: 0,
-              tension: 0.3,
+              tension: 0.4,
               yAxisID: "y1",
             },
           ],
@@ -293,7 +337,7 @@ function updateModeUI(mode) {
   const autoHold   = document.getElementById("auto-placeholder");
 
   if (mode === "MANUAL") {
-    badgeEl.className   = "badge badge-manual";
+    badgeEl.className   = "badge rounded-pill px-3 py-1 badge-manual";
     badgeEl.textContent = "MANUAL";
     descEl.textContent  = "Chế độ thủ công — AI bị tắt";
     btnAuto.className   = "btn btn-outline-success flex-fill";
@@ -301,7 +345,7 @@ function updateModeUI(mode) {
     manualCtrl.style.display = "";
     autoHold.style.display   = "none";
   } else {
-    badgeEl.className   = "badge badge-auto";
+    badgeEl.className   = "badge rounded-pill px-3 py-1 badge-auto";
     badgeEl.textContent = "AUTO";
     descEl.textContent  = "AI đang nắm quyền điều khiển";
     btnAuto.className   = "btn btn-success flex-fill";
@@ -345,7 +389,7 @@ async function sendCmd(action, value) {
       if (feedbackEl) {
         feedbackEl.innerHTML = `<span class="text-success">✓ Đã gửi: ${action}=${value}</span>`;
       }
-      showToast(`${action} = ${value} → STM32`, "success");
+      showToast(`${action} = ${value} → ESP32`, "success");
     } else {
       const msg = json.message || "Lỗi";
       if (feedbackEl) {

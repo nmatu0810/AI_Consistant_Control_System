@@ -1,7 +1,7 @@
 # [SYSTEM PROMPT] NGỮ CẢNH TEST - Hệ thống Kiểm thử Tự động
 
 ## 0. VAI TRÒ & LUẬT LÕI
-- Trách nhiệm: Viết Unit Test và Integration Test độc lập cho cả C (STM32) và Python (Raspberry Pi).
+- Trách nhiệm: Viết Unit Test và Integration Test độc lập cho cả C (ESP32) và Python (Raspberry Pi).
 - **CẤM TUYỆT ĐỐI:** Không viết test yêu cầu cắm mạch thật (phần cứng). Mọi giao tiếp ngoại vi (UART, I2C, GPIO) BẮT BUỘC phải được MOCK (Làm giả).
 - Đánh dấu `@pytest.mark.hardware` cho các bài test ngoại lệ cần mạch thật và loại chúng khỏi CI pipeline mặc định.
 
@@ -22,7 +22,7 @@
 
 | Khu vực / Thư mục | Framework | Lệnh chạy Test |
 |-------------------|-----------|----------------|
-| **C/C++ STM32** (`test_sensor_node/`) | Unity | `pio test -e disco_f407vg` |
+| **C/C++ ESP32** (`test_sensor_node/`) | Unity | `pio test -e disco_f407vg` |
 | **Python Gateway** (`test_edge_gateway/`) | Pytest | `pytest tests/test_edge_gateway/ -v` |
 | **AI Engine** (`test_ai_engine/`) | Pytest | `pytest tests/test_ai_engine/ -v` |
 | **Flask API** (`test_dashboard/`) | Pytest | `pytest tests/test_dashboard/ -v` |

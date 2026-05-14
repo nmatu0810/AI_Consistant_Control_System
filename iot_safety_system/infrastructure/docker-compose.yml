@@ -1,5 +1,10 @@
 version: '3.8'
 
+# ============================================================
+# Edge Infrastructure — Chạy trên Raspberry Pi 3B+
+# InfluxDB 1.8.x: nhẹ hơn (~150MB RAM), phù hợp Pi 3B+ 1GB
+# ============================================================
+
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0
@@ -13,22 +18,27 @@ services:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
 
+  # InfluxDB 1.8.x — nhẹ, dùng InfluxQL, phù hợp Pi 3B+
+  # API: GET/POST http://pi-ip:8086/query  và  /write
+  # Client Python: pip install influxdb  (không phải influxdb-client)
   influxdb:
-    image: influxdb:2.7
+    image: influxdb:1.8
     container_name: iot_influxdb
     restart: unless-stopped
     ports:
       - "8086:8086"
     environment:
-      - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUX_USER}
-      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASSWORD}
-      - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG}
-      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET}
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN}
+      - INFLUXDB_DB=${INFLUX_DB:-iot_sensors}
+      - INFLUXDB_ADMIN_USER=${INFLUX_USER:-admin}
+      - INFLUXDB_ADMIN_PASSWORD=${INFLUX_PASSWORD:-admin123}
+      - INFLUXDB_HTTP_AUTH_ENABLED=true
+      # Giới hạn cache để Pi không bị OOM
+      - INFLUXDB_DATA_CACHE_MAX_MEMORY_SIZE=134217728   # 128 MB
+      - INFLUXDB_DATA_CACHE_SNAPSHOT_MEMORY_SIZE=26214400 # 25 MB
     volumes:
-      - influxdb_data:/var/lib/influxdb2
+      - influxdb_data:/var/lib/influxdb
 
+  # Grafana — dùng InfluxQL (không phải Flux) để kết nối InfluxDB 1.8
   grafana:
     image: grafana/grafana:10.2.0
     container_name: iot_grafana
@@ -36,8 +46,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin123}
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana:/etc/grafana/provisioning

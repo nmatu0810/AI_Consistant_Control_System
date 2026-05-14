@@ -1,22 +1,22 @@
-/**
- * test_dht11.c — Baremetal DHT11 test, output qua UART (COM4)
+﻿/**
+ * test_dht11.c â€” Baremetal DHT11 test, output qua UART (COM4)
  *
- * Fix so với phiên bản cũ:
- *   1. Tắt SysTick interrupt ngay sau HAL_Init (ngăn FreeRTOS HardFault)
- *   2. HAL_Delay → spin_ms (không phụ thuộc SysTick)
- *   3. HAL_UART_Transmit → ghi thẳng USART2->DR (không timeout HAL_GetTick)
+ * Fix so vá»›i phiÃªn báº£n cÅ©:
+ *   1. Táº¯t SysTick interrupt ngay sau HAL_Init (ngÄƒn FreeRTOS HardFault)
+ *   2. HAL_Delay â†’ spin_ms (khÃ´ng phá»¥ thuá»™c SysTick)
+ *   3. HAL_UART_Transmit â†’ ghi tháº³ng USART2->DR (khÃ´ng timeout HAL_GetTick)
  *
  * Pinout:
- *   PA2 = USART2 TX  → CP210x RX (COM4)
- *   PA3 = USART2 RX  ← CP210x TX
- *   PA4 = DHT11 Data (cần điện trở pull-up 4.7k~10k lên 3.3V hoặc 5V)
+ *   PA2 = USART2 TX  â†’ CP210x RX (COM4)
+ *   PA3 = USART2 RX  â† CP210x TX
+ *   PA4 = DHT11 Data (cáº§n Ä‘iá»‡n trá»Ÿ pull-up 4.7k~10k lÃªn 3.3V hoáº·c 5V)
  */
-#include "stm32f4xx_hal.h"
+#include "esp32f4xx_hal.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ------------------------------------------------------------------ */
-/* Spin delay — không phụ thuộc SysTick                               */
+/* Spin delay â€” khÃ´ng phá»¥ thuá»™c SysTick                               */
 /* ------------------------------------------------------------------ */
 static void spin_ms(volatile uint32_t ms)
 {
@@ -28,7 +28,7 @@ static void spin_ms(volatile uint32_t ms)
 }
 
 /* ------------------------------------------------------------------ */
-/* DWT microsecond delay — cần DWT counter                            */
+/* DWT microsecond delay â€” cáº§n DWT counter                            */
 /* ------------------------------------------------------------------ */
 static void delay_us(uint32_t us)
 {
@@ -38,7 +38,7 @@ static void delay_us(uint32_t us)
 }
 
 /* ------------------------------------------------------------------ */
-/* UART poll transmit — ghi thẳng vào DR, không dùng HAL timeout     */
+/* UART poll transmit â€” ghi tháº³ng vÃ o DR, khÃ´ng dÃ¹ng HAL timeout     */
 /* ------------------------------------------------------------------ */
 static void uart_print(const char *str)
 {
@@ -50,26 +50,26 @@ static void uart_print(const char *str)
 }
 
 /* ------------------------------------------------------------------ */
-/* Clock Config: HSI 16MHz — không chờ HSE (tránh deadlock GetTick=0) */
-/* UART BRR sẽ được tính theo APB1=16MHz                              */
+/* Clock Config: HSI 16MHz â€” khÃ´ng chá» HSE (trÃ¡nh deadlock GetTick=0) */
+/* UART BRR sáº½ Ä‘Æ°á»£c tÃ­nh theo APB1=16MHz                              */
 /* ------------------------------------------------------------------ */
-/* Clock: HSE 8MHz → PLL → 168MHz — không dùng HAL_GetTick (bypass   */
-/* deadlock khi SysTick=FreeRTOS chưa start). Tất cả poll flag trực   */
-/* tiếp trên thanh ghi RCC, không timeout qua HAL.                    */
+/* Clock: HSE 8MHz â†’ PLL â†’ 168MHz â€” khÃ´ng dÃ¹ng HAL_GetTick (bypass   */
+/* deadlock khi SysTick=FreeRTOS chÆ°a start). Táº¥t cáº£ poll flag trá»±c   */
+/* tiáº¿p trÃªn thanh ghi RCC, khÃ´ng timeout qua HAL.                    */
 /* ------------------------------------------------------------------ */
 static void SystemClock_Config(void)
 {
-    /* --- Flash latency 5WS cho 168MHz trước khi tăng clock --- */
+    /* --- Flash latency 5WS cho 168MHz trÆ°á»›c khi tÄƒng clock --- */
     FLASH->ACR = FLASH_ACR_PRFTEN | FLASH_ACR_ICEN | FLASH_ACR_DCEN
                | FLASH_ACR_LATENCY_5WS;
     while ((FLASH->ACR & FLASH_ACR_LATENCY) != FLASH_ACR_LATENCY_5WS) {}
 
-    /* --- Bật HSE (crystal 8MHz trên board) --- */
+    /* --- Báº­t HSE (crystal 8MHz trÃªn board) --- */
     RCC->CR |= RCC_CR_HSEON;
     uint32_t to = 1000000;
     while (!(RCC->CR & RCC_CR_HSERDY)) {
         if (--to == 0) {
-            /* HSE fail → fall back HSI 16MHz */
+            /* HSE fail â†’ fall back HSI 16MHz */
             RCC->CR &= ~RCC_CR_HSEON;
             RCC->CFGR = 0;
             SystemCoreClock = 16000000U;
@@ -77,7 +77,7 @@ static void SystemClock_Config(void)
         }
     }
 
-    /* --- Cấu hình PLL: HSE/8 × 336 / 2 = 168MHz --- */
+    /* --- Cáº¥u hÃ¬nh PLL: HSE/8 Ã— 336 / 2 = 168MHz --- */
     /* PLLM=8, PLLN=336, PLLP=2(00), PLLSRC=HSE, PLLQ=7 */
     RCC->PLLCFGR = (8U  <<  0) |   /* PLLM */
                    (336U <<  6) |   /* PLLN */
@@ -85,7 +85,7 @@ static void SystemClock_Config(void)
                    RCC_PLLCFGR_PLLSRC_HSE |
                    (7U  << 24);     /* PLLQ */
 
-    /* --- Bật PLL --- */
+    /* --- Báº­t PLL --- */
     RCC->CR |= RCC_CR_PLLON;
     to = 1000000;
     while (!(RCC->CR & RCC_CR_PLLRDY)) {
@@ -96,7 +96,7 @@ static void SystemClock_Config(void)
     RCC->CFGR = RCC_CFGR_HPRE_DIV1 |
                 RCC_CFGR_PPRE1_DIV4 |
                 RCC_CFGR_PPRE2_DIV2 |
-                RCC_CFGR_SW_PLL;    /* Switch SYSCLK → PLL */
+                RCC_CFGR_SW_PLL;    /* Switch SYSCLK â†’ PLL */
     while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) {}
 
     SystemCoreClock = 168000000U;
@@ -120,20 +120,20 @@ static void MX_USART2_Init(void)
     HAL_GPIO_Init(GPIOA, &g);
 
     USART2->CR1 = 0;
-    /* APB1 = 168MHz/4 = 42MHz khi PLL thành công, hoặc 16MHz nếu fallback HSI */
-    /* Dùng 42MHz: BRR = (42000000+57600)/115200 = 365 */
-    /* Dùng 16MHz: BRR = (16000000+57600)/115200 = 139 */
-    /* SystemCoreClock được set trong SystemClock_Config */
+    /* APB1 = 168MHz/4 = 42MHz khi PLL thÃ nh cÃ´ng, hoáº·c 16MHz náº¿u fallback HSI */
+    /* DÃ¹ng 42MHz: BRR = (42000000+57600)/115200 = 365 */
+    /* DÃ¹ng 16MHz: BRR = (16000000+57600)/115200 = 139 */
+    /* SystemCoreClock Ä‘Æ°á»£c set trong SystemClock_Config */
     uint32_t apb1_clk = (SystemCoreClock == 168000000U) ? 42000000U : 16000000U;
     USART2->BRR = (apb1_clk + 57600U) / 115200U;
     USART2->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
 }
 
 /* ------------------------------------------------------------------ */
-/* DHT11 đọc — bit-bang trên PA4                                      */
+/* DHT11 Ä‘á»c â€” bit-bang trÃªn PA4                                      */
 /*  Return: 0=OK, 1=NoResp_low, 2=NoResp_high, 3=NoResp_end,         */
 /*          4=Bit_timeout, 5=Bit1_timeout, 6=Checksum_fail            */
-/* hs_d2l, hs_low, hs_high: handshake timing (µs) — print SAU call   */
+/* hs_d2l, hs_low, hs_high: handshake timing (Âµs) â€” print SAU call   */
 /* ------------------------------------------------------------------ */
 static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
                       uint32_t *hs_d2l, uint32_t *hs_low, uint32_t *hs_high)
@@ -141,14 +141,14 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
     uint8_t data[5] = {0};
     GPIO_InitTypeDef g = {0};
 
-    /* ---- Bước 1: MCU kéo thấp ≥ 18ms ---- */
+    /* ---- BÆ°á»›c 1: MCU kÃ©o tháº¥p â‰¥ 18ms ---- */
     g.Pin   = GPIO_PIN_4;
     g.Mode  = GPIO_MODE_OUTPUT_PP;
     g.Pull  = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOA, &g);
 
-    /* LED đỏ sáng = đang kéo PA4 xuống LOW */
+    /* LED Ä‘á» sÃ¡ng = Ä‘ang kÃ©o PA4 xuá»‘ng LOW */
     __HAL_RCC_GPIOD_CLK_ENABLE();
     GPIO_InitTypeDef led = {0};
     led.Pin  = GPIO_PIN_14 | GPIO_PIN_15;
@@ -158,21 +158,21 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_15, GPIO_PIN_RESET);
 
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET);
-    delay_us(20000);  /* Chính xác 20ms — DHT11 cần 18-30ms */
+    delay_us(20000);  /* ChÃ­nh xÃ¡c 20ms â€” DHT11 cáº§n 18-30ms */
 
-    /* ---- Bước 2: Chuyển sang INPUT NGAY — KHÔNG qua OUTPUT_HIGH
-     * Vì nếu set OUTPUT_HIGH trước khi INPUT, STM32 sẽ fight với
-     * DHT11 đang kéo LOW response → DHT11 confuse, không phát data. */
+    /* ---- BÆ°á»›c 2: Chuyá»ƒn sang INPUT NGAY â€” KHÃ”NG qua OUTPUT_HIGH
+     * VÃ¬ náº¿u set OUTPUT_HIGH trÆ°á»›c khi INPUT, ESP32 sáº½ fight vá»›i
+     * DHT11 Ä‘ang kÃ©o LOW response â†’ DHT11 confuse, khÃ´ng phÃ¡t data. */
     g.Mode = GPIO_MODE_INPUT;
-    g.Pull = GPIO_PULLUP;   /* PULLUP: 40kΩ//10kΩ = 8kΩ → line rise nhanh ~1µs.
-                             * DHT11 detect cạnh lên chắc chắn hơn NOPULL.
-                             * ESD current ~114µA — safe for brief testing. */
+    g.Pull = GPIO_PULLUP;   /* PULLUP: 40kÎ©//10kÎ© = 8kÎ© â†’ line rise nhanh ~1Âµs.
+                             * DHT11 detect cáº¡nh lÃªn cháº¯c cháº¯n hÆ¡n NOPULL.
+                             * ESD current ~114ÂµA â€” safe for brief testing. */
     HAL_GPIO_Init(GPIOA, &g);
 
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_15, GPIO_PIN_SET); /* LED xanh = released */
 
-    /* Chờ line lên HIGH (pull-up kéo lên, ~5-10µs) */
+    /* Chá» line lÃªn HIGH (pull-up kÃ©o lÃªn, ~5-10Âµs) */
     uint32_t timeout = 10000;
     while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_RESET) {
         if (--timeout == 0) break;
@@ -180,8 +180,8 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
 
     uint32_t mhz2 = SystemCoreClock / 1000000U;
 
-    /* === Đo handshake timing để debug === */
-    /* Đo delay từ release đến DHT kéo LOW */
+    /* === Äo handshake timing Ä‘á»ƒ debug === */
+    /* Äo delay tá»« release Ä‘áº¿n DHT kÃ©o LOW */
     uint32_t t0_hs = DWT->CYCCNT;
     timeout = 200000;
     while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_SET) {
@@ -189,7 +189,7 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
     }
     uint32_t d2low = (DWT->CYCCNT - t0_hs) / mhz2;
 
-    /* Đo DHT LOW duration (~80µs) */
+    /* Äo DHT LOW duration (~80Âµs) */
     uint32_t t1_hs = DWT->CYCCNT;
     timeout = 200000;
     while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_RESET) {
@@ -197,7 +197,7 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
     }
     uint32_t low_dur = (DWT->CYCCNT - t1_hs) / mhz2;
 
-    /* Đo DHT HIGH duration (~80µs) */
+    /* Äo DHT HIGH duration (~80Âµs) */
     uint32_t t2_hs = DWT->CYCCNT;
     timeout = 200000;
     while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_SET) {
@@ -205,55 +205,55 @@ static int dht11_read(uint8_t *temp_out, uint8_t *hum_out,
     }
     uint32_t hi_dur = (DWT->CYCCNT - t2_hs) / mhz2;
 
-    /* Lưu timing — KHÔNG print ở đây (uart_print ~3.6ms → miss 40 bits DHT11!) */
+    /* LÆ°u timing â€” KHÃ”NG print á»Ÿ Ä‘Ã¢y (uart_print ~3.6ms â†’ miss 40 bits DHT11!) */
     if (hs_d2l) *hs_d2l = d2low;
     if (hs_low)  *hs_low  = low_dur;
     if (hs_high) *hs_high = hi_dur;
 
 
-    /* ---- Bước 3: Đọc 40 bit — Classic fixed-delay approach ----
-     * Sau rising edge → delay 30µs → sample pin:
-     *   bit "0" @3.16V: HIGH ~19µs → tại 30µs đã LOW  → đọc 0 ✓
-     *   bit "1" @3.16V: HIGH ~50µs → tại 30µs còn HIGH → đọc 1 ✓
-     * Sau sample: BUỘC PHẢI chờ pin về LOW để sync cho bit tiếp theo.
-     * Không dùng pulse measurement (gây double-count khi có noise).    */
+    /* ---- BÆ°á»›c 3: Äá»c 40 bit â€” Classic fixed-delay approach ----
+     * Sau rising edge â†’ delay 30Âµs â†’ sample pin:
+     *   bit "0" @3.16V: HIGH ~19Âµs â†’ táº¡i 30Âµs Ä‘Ã£ LOW  â†’ Ä‘á»c 0 âœ“
+     *   bit "1" @3.16V: HIGH ~50Âµs â†’ táº¡i 30Âµs cÃ²n HIGH â†’ Ä‘á»c 1 âœ“
+     * Sau sample: BUá»˜C PHáº¢I chá» pin vá» LOW Ä‘á»ƒ sync cho bit tiáº¿p theo.
+     * KhÃ´ng dÃ¹ng pulse measurement (gÃ¢y double-count khi cÃ³ noise).    */
     uint32_t pulse_us[40];
     int bit_idx = 0;
     uint32_t mhz = SystemCoreClock / 1000000U;
 
     for (int i = 0; i < 5; i++) {
         for (int j = 7; j >= 0; j--) {
-            /* 1) Chờ rising edge (kết thúc preamble LOW ~50µs) */
+            /* 1) Chá» rising edge (káº¿t thÃºc preamble LOW ~50Âµs) */
             timeout = 200000;
             while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_RESET) {
                 if (--timeout == 0) return 4;
             }
 
-            /* 2) Delay cố định 30µs — sampling point */
+            /* 2) Delay cá»‘ Ä‘á»‹nh 30Âµs â€” sampling point */
             delay_us(30);
 
-            /* 3) Sample + lưu approximate duration để debug */
+            /* 3) Sample + lÆ°u approximate duration Ä‘á»ƒ debug */
             if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_SET) {
-                data[i] |= (1U << j);      /* bit "1": pin còn HIGH lúc 30µs */
+                data[i] |= (1U << j);      /* bit "1": pin cÃ²n HIGH lÃºc 30Âµs */
                 pulse_us[bit_idx++] = 70;  /* placeholder: bit 1 */
             } else {
                 pulse_us[bit_idx++] = 19;  /* placeholder: bit 0 */
             }
 
-            /* 4) Bắt buộc chờ pin về LOW — đồng bộ cho bit kế tiếp.
-             * KHÔNG bỏ qua bước này! Nếu bỏ → đọc nhầm preamble LOW
-             * của bit N+1 làm rising edge của bit N+1 thật. */
+            /* 4) Báº¯t buá»™c chá» pin vá» LOW â€” Ä‘á»“ng bá»™ cho bit káº¿ tiáº¿p.
+             * KHÃ”NG bá» qua bÆ°á»›c nÃ y! Náº¿u bá» â†’ Ä‘á»c nháº§m preamble LOW
+             * cá»§a bit N+1 lÃ m rising edge cá»§a bit N+1 tháº­t. */
             timeout = 200000;
             while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_SET) {
-                if (--timeout == 0) break;  /* bit 1 timeout — chấp nhận */
+                if (--timeout == 0) break;  /* bit 1 timeout â€” cháº¥p nháº­n */
             }
         }
     }
 
-    /* ---- Bước 4: Verify checksum — in raw bytes + pulses dù fail ---- */
+    /* ---- BÆ°á»›c 4: Verify checksum â€” in raw bytes + pulses dÃ¹ fail ---- */
     uint8_t sum = data[0] + data[1] + data[2] + data[3];
 
-    /* In 40 pulse widths để phân tích threshold */
+    /* In 40 pulse widths Ä‘á»ƒ phÃ¢n tÃ­ch threshold */
     char dbg[16];
     uart_print("  Pulses(us):");
     for (int k = 0; k < 40; k++) {
@@ -280,13 +280,13 @@ int main(void)
 {
     HAL_Init();
 
-    /* Tắt SysTick interrupt — ngăn FreeRTOS port.c gây HardFault
-     * khi scheduler chưa start mà SysTick fire vào xTaskIncrementTick */
+    /* Táº¯t SysTick interrupt â€” ngÄƒn FreeRTOS port.c gÃ¢y HardFault
+     * khi scheduler chÆ°a start mÃ  SysTick fire vÃ o xTaskIncrementTick */
     SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
 
     SystemClock_Config();
 
-    /* Bật DWT counter cho delay_us */
+    /* Báº­t DWT counter cho delay_us */
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0;
     DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
@@ -294,11 +294,11 @@ int main(void)
     MX_USART2_Init();
     __HAL_RCC_GPIOA_CLK_ENABLE();  /* Enable clock cho PA4 (DHT11) */
 
-    spin_ms(100);  /* Chờ UART ổn định */
+    spin_ms(100);  /* Chá» UART á»•n Ä‘á»‹nh */
 
-    /* == Khởi tạo PA4 PULLUP ngay từ đầu ==
-     * DHT11 spec: DATA phải HIGH ≥1s trước lần đọc đầu tiên.
-     * Nếu PA4 floating khi board reset → DHT11 thấy LOW → locked state. */
+    /* == Khá»Ÿi táº¡o PA4 PULLUP ngay tá»« Ä‘áº§u ==
+     * DHT11 spec: DATA pháº£i HIGH â‰¥1s trÆ°á»›c láº§n Ä‘á»c Ä‘áº§u tiÃªn.
+     * Náº¿u PA4 floating khi board reset â†’ DHT11 tháº¥y LOW â†’ locked state. */
     {
         GPIO_InitTypeDef g0 = {0};
         g0.Pin   = GPIO_PIN_4;
@@ -312,7 +312,7 @@ int main(void)
     uart_print("Format: [OK] Temp=XXC Hum=XX%  hoac [ERR] code\r\n");
     uart_print("  (waiting 2s for DHT11 startup...)\r\n\r\n");
 
-    /* DHT11 cần ≥1s sau power-on trước khi đọc lần đầu */
+    /* DHT11 cáº§n â‰¥1s sau power-on trÆ°á»›c khi Ä‘á»c láº§n Ä‘áº§u */
     delay_us(2000000UL);
 
     uint32_t loop = 0;
@@ -322,7 +322,7 @@ int main(void)
 
         int result = dht11_read(&t, &h, &hs_d2l, &hs_low, &hs_high);
 
-        /* Print HS timing SAU khi đọc xong — tránh delay làm miss 40 bits */
+        /* Print HS timing SAU khi Ä‘á»c xong â€” trÃ¡nh delay lÃ m miss 40 bits */
         char hs[72];
         snprintf(hs, sizeof(hs),
                  "  HS d2L=%lu L=%lu H=%lu us (expect ~30 ~80 ~80)\r\n",
@@ -340,11 +340,11 @@ int main(void)
         uart_print(msg);
         loop++;
 
-        delay_us(2000000UL);   /* 2 giây */
+        delay_us(2000000UL);   /* 2 giÃ¢y */
     }
 }
 
-/* FreeRTOS stubs — middleware được build kèm nhưng không sử dụng */
+/* FreeRTOS stubs â€” middleware Ä‘Æ°á»£c build kÃ¨m nhÆ°ng khÃ´ng sá»­ dá»¥ng */
 void vApplicationTickHook(void)          {}
 void vApplicationStackOverflowHook(void) {}
 void vApplicationGetIdleTaskMemory(void) {}

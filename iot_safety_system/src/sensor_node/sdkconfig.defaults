@@ -1,0 +1,22 @@
+﻿# sdkconfig.defaults â€” ESP-IDF project settings cho ESP32 Sensor Node
+# CÃ¡c giÃ¡ trá»‹ nÃ y override sdkconfig máº·c Ä‘á»‹nh cá»§a ESP-IDF.
+
+# Task Watchdog Timer (thay tháº¿ IWDG cá»§a ESP32)
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+
+# FreeRTOS: phÃ¡t hiá»‡n stack overflow báº±ng canary bytes
+CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
+
+# FreeRTOS tick rate 1000Hz (giá»¯ nguyÃªn nhÆ° ESP32)
+CONFIG_FREERTOS_HZ=1000
+
+# Task notification (cho uart_read_bytes blocking)
+CONFIG_FREERTOS_TASK_NOTIFICATION_ARRAY_ENTRIES=1
+
+# UART ISR trong IRAM Ä‘á»ƒ giáº£m latency
+CONFIG_UART_ISR_IN_IRAM=y
+
+# Log level
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y

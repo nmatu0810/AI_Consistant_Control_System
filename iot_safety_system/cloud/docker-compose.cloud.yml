@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  floci:
+    image: floci/floci:latest
+    container_name: iot_floci_s3
+    restart: unless-stopped
+    ports:
+      - "4566:4566"
+    environment:
+      - FLOCI_STORAGE_MODE=persistent
+      - DEBUG=1
+    volumes:
+      - floci_data:/var/lib/floci
+
+  influxdb:
+    image: influxdb:1.8
+    container_name: iot_cloud_influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      - INFLUXDB_DB=iot_sensors
+      - INFLUXDB_ADMIN_USER=admin
+      - INFLUXDB_ADMIN_PASSWORD=admin123
+      - INFLUXDB_HTTP_AUTH_ENABLED=true
+    volumes:
+      - influxdb_data:/var/lib/influxdb
+
+  ingestion:
+    build: ./ingestion
+    container_name: iot_cloud_ingestion
+    restart: unless-stopped
+    ports:
+      - "5500:5500"
+    environment:
+      - INFLUX_HOST=influxdb
+      - INFLUX_PORT=8086
+      - INFLUX_USER=admin
+      - INFLUX_PASS=admin123
+      - INFLUX_DB=iot_sensors
+      - INGESTION_PORT=5500
+    depends_on:
+      - influxdb
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: iot_cloud_grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - influxdb
+
+volumes:
+  floci_data:
+  influxdb_data:
+  grafana_data:

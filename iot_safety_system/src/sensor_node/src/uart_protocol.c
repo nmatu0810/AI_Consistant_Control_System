@@ -1,7 +1,9 @@
 #include "uart_protocol.h"
-#include "stm32f4xx_hal.h"
+#include "driver/uart.h"
 #include <string.h>
 #include <stdio.h>
+
+#define UART_TX_PORT  UART_NUM_2   /* Pháº£i khá»›p vá»›i CommTask_Init() */
 
 /* ------------------------------------------------------------------ */
 static uint8_t xor_range(const char *start, const char *end)
@@ -40,7 +42,6 @@ uint8_t uart_verify_checksum(const char *frame)
 
     uint8_t calculated = xor_range(frame, star);
 
-    /* Manual hex parse — không dùng sscanf để tránh UB */
     uint8_t received = 0;
     const char *p = star + 1;
     for (uint8_t i = 0; i < 2; i++) {
@@ -61,10 +62,11 @@ void uart_build_data_frame(char *buf, uint16_t len, const SensorState_t *s)
 {
     char payload[UART_FRAME_MAX_LEN];
     snprintf(payload, sizeof(payload),
-             "DATA:%.1f:%.1f:%u:%u:%u:%u",
+             "DATA:%.1f:%.1f:%u:%u:%u:%u:%u:%u",
              s->temperature, s->humidity,
              (unsigned)s->co2_ppm, (unsigned)s->light_raw,
-             (unsigned)s->fan_duty, (unsigned)s->led_status);
+             (unsigned)s->fan_duty, (unsigned)s->led_status,
+             (unsigned)s->buzzer_status, (unsigned)s->mist_led_status);
     char cs[3];
     uart_calc_checksum_str(payload, cs);
     snprintf(buf, len, "%s*%s\n", payload, cs);
@@ -83,15 +85,16 @@ void uart_build_ack_frame(char *buf, uint16_t len,
 }
 
 /* ------------------------------------------------------------------ */
-
+/* uart_poll_transmit â€” ghi chuá»—i qua UART_NUM_2.                     */
+/* Thay tháº¿ polling thanh ghi USART2->SR/DR cá»§a ESP32 báº±ng            */
+/* uart_write_bytes() cá»§a ESP-IDF â€” thread-safe khi dÃ¹ng dÆ°á»›i mutex.  */
+/* ------------------------------------------------------------------ */
 void uart_poll_transmit(const char *str, uint16_t len)
 {
-    for (uint16_t i = 0; i < len; i++) {
-        while (!(USART2->SR & USART_SR_TXE)) {}
-        USART2->DR = (uint8_t)str[i];
-    }
-    while (!(USART2->SR & USART_SR_TC)) {}
+    uart_write_bytes(UART_TX_PORT, str, len);
 }
+
+/* ------------------------------------------------------------------ */
 
 uint8_t uart_parse_cmd_frame(const char *frame,
                              char action[12], char value[12])

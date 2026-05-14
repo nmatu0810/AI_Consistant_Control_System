@@ -8,7 +8,7 @@
 │                        CONTROL LAYER                            │
 │                                                                 │
 │  ┌──────────────────────────────────────────────────────────┐   │
-│  │  STM32F407 Discovery Node                                │   │
+│  │  ESP32 Discovery Node                                │   │
 │  │                                                          │   │
 │  │  [Cảm biến DHT22, LDR, MQ135]                            │   │
 │  │        │ ADC/I2C/GPIO                                    │   │
@@ -71,11 +71,11 @@
 
 ## Luồng dữ liệu (Data Flow)
 
-1. **Thu thập (STM32):** `SensorTask` đọc DHT22, MQ135.
-2. **Truyền tải (STM32 -> Pi):** `LoggerTask` đóng gói dữ liệu thành chuỗi UART: `DATA:25.3:60:412\n` và gửi qua TX.
+1. **Thu thập (ESP32):** `SensorTask` đọc DHT22, MQ135.
+2. **Truyền tải (ESP32 -> Pi):** `LoggerTask` đóng gói dữ liệu thành chuỗi UART: `DATA:25.3:60:412\n` và gửi qua TX.
 3. **Phân tích (Pi):** `gateway_main.py` đọc UART. Đẩy dữ liệu vào SQLite. Đồng thời, đưa dữ liệu vào mô hình AI `.tflite`.
-4. **Phản hồi (Pi -> STM32):** Nếu AI dự đoán CO2 sắp vượt ngưỡng, Pi gửi lệnh UART: `CMD:FAN_ON:100\n` xuống STM32.
-5. **Thực thi (STM32):** `CommTask` nhận lệnh, chuyển qua Queue cho `PIDTask` xuất xung PWM điều khiển quạt.
+4. **Phản hồi (Pi -> ESP32):** Nếu AI dự đoán CO2 sắp vượt ngưỡng, Pi gửi lệnh UART: `CMD:FAN_ON:100\n` xuống ESP32.
+5. **Thực thi (ESP32):** `CommTask` nhận lệnh, chuyển qua Queue cho `PIDTask` xuất xung PWM điều khiển quạt.
 6. **Hiển thị (Trình duyệt):** Người dùng mở web, Flask query SQLite trả về JSON, Chart.js vẽ biểu đồ.
 
 ## Kiến trúc FreeRTOS (Control Node)
@@ -91,5 +91,5 @@ Hệ thống được thiết kế tinh gọn để chạy trên Pi 3B+ (1GB RAM
 | :--- | :--- | :--- |
 | Flask Web App | 5000 | Phục vụ Dashboard HTML và API |
 | SQLite | Local File | Lưu trữ lịch sử môi trường |
-| UART Serial | /dev/ttyS0 | Giao tiếp Pi <-> STM32 |
+| UART Serial | /dev/ttyS0 | Giao tiếp Pi <-> ESP32 |
 ```

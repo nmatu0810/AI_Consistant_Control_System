@@ -1,5 +1,5 @@
 """
-simulate_stm32.py — Giả lập STM32F407 gửi UART frame liên tục.
+simulate_esp32.py — Giả lập ESP32 gửi UART frame liên tục.
 
 Dùng để test Pi offline mà không cần phần cứng thật.
 Gửi DATA frame mỗi 2 giây trên một virtual serial port.
@@ -8,12 +8,12 @@ Sử dụng:
     # Tạo cặp virtual port (cần socat trên Linux):
     socat -d -d pty,raw,echo=0 pty,raw,echo=0
     # → /dev/pts/3 ↔ /dev/pts/4
-    # STM32 simulator dùng /dev/pts/3, Pi app dùng /dev/pts/4
+    # ESP32 simulator dùng /dev/pts/3, Pi app dùng /dev/pts/4
 
-    python simulate_stm32.py --port /dev/pts/3
+    python simulate_esp32.py --port /dev/pts/3
 
     # Hoặc trên Windows (COM port giả):
-    python simulate_stm32.py --port COM3
+    python simulate_esp32.py --port COM3
 """
 import argparse
 import math
@@ -89,7 +89,7 @@ def simulate(port: str, baud: int = 115200, interval: float = 2.0) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="STM32 UART Simulator")
+    parser = argparse.ArgumentParser(description="ESP32 UART Simulator")
     parser.add_argument("--port",     default="/dev/pts/3", help="Serial port")
     parser.add_argument("--baud",     type=int, default=115200)
     parser.add_argument("--interval", type=float, default=2.0, help="Send interval (s)")

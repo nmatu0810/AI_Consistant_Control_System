@@ -1,9 +1,9 @@
-"""
-seed_db.py — Tạo dữ liệu giả vào SQLite để test Dashboard.
+﻿"""
+seed_db.py â€” Táº¡o dá»¯ liá»‡u giáº£ vÃ o SQLite Ä‘á»ƒ test Dashboard.
 
-Dùng khi muốn xem Dashboard mà không có STM32 hay uart_thread chạy.
+DÃ¹ng khi muá»‘n xem Dashboard mÃ  khÃ´ng cÃ³ ESP32 hay uart_thread cháº¡y.
 
-Sử dụng:
+Sá»­ dá»¥ng:
     python scripts/seed_db.py --db sensor_data.db --hours 2
 """
 import argparse

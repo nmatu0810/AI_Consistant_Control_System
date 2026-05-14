@@ -13,22 +13,23 @@ def to_model_input(window_snapshot: Optional[list],
                    n_window: int = 10) -> Optional[np.ndarray]:
     """
     Chuyển window snapshot từ StateManager sang numpy array đúng shape.
+    Normalize từng mẫu về [0, 1] — model được train trên dữ liệu đã normalize.
 
     Args:
-        window_snapshot: list N × 4 trả về bởi StateManager.get_window_snapshot()
-                         hoặc None nếu chưa đủ mẫu.
+        window_snapshot: list N × 4 [temp, hum, co2, light] (raw) từ StateManager.
         n_window:        Số mẫu cần thiết (phải khớp với model input shape).
 
     Returns:
-        np.ndarray shape [1, n_window, 4] dtype float32, hoặc None nếu đầu vào thiếu.
+        np.ndarray shape [1, n_window, 4] dtype float32 đã normalize, hoặc None.
     """
     if window_snapshot is None:
         return None
     if len(window_snapshot) < n_window:
         return None
 
-    arr = np.array(window_snapshot[-n_window:], dtype=np.float32)  # (N, 4)
-    return arr.reshape(1, n_window, 4)  # (1, N, 4)
+    normalized = [normalize_sample(s) for s in window_snapshot[-n_window:]]
+    arr = np.array(normalized, dtype=np.float32)  # (N, 4)
+    return arr.reshape(1, n_window, 4)             # (1, N, 4)
 
 
 def normalize_sample(sample: list,

@@ -38,7 +38,7 @@ Trả về snapshot mới nhất từ RAM (`StateManager.latest_data`). **Không
 
 **Response 503 — UART chưa sẵn sàng:**
 ```json
-{ "error": "sensor_not_ready", "message": "Waiting for valid UART frame from STM32" }
+{ "error": "sensor_not_ready", "message": "Waiting for valid UART frame from ESP32" }
 ```
 
 ---
@@ -95,7 +95,7 @@ Giá trị hợp lệ: `"AUTO"` hoặc `"MANUAL"`. Các giá trị khác trả v
 
 ### POST /api/command
 
-Gửi lệnh điều khiển xuống STM32 qua UART. **Chỉ hoạt động ở chế độ MANUAL.**
+Gửi lệnh điều khiển xuống ESP32 qua UART. **Chỉ hoạt động ở chế độ MANUAL.**
 
 **Request Body:**
 ```json
@@ -134,7 +134,7 @@ Gửi lệnh điều khiển xuống STM32 qua UART. **Chỉ hoạt động ở 
 
 **Response 503 — UART không kết nối:**
 ```json
-{ "error": "uart_disconnected", "message": "STM32 is not responding" }
+{ "error": "uart_disconnected", "message": "ESP32 is not responding" }
 ```
 
 ---
@@ -143,7 +143,7 @@ Gửi lệnh điều khiển xuống STM32 qua UART. **Chỉ hoạt động ở 
 
 ### GET /api/status
 
-Giám sát sức khỏe Pi và kết nối STM32.
+Giám sát sức khỏe Pi và kết nối ESP32.
 
 **Response 200:**
 ```json

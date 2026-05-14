@@ -4,51 +4,249 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IoT Safety Dashboard</title>
-  <!-- Bootstrap 5 -->
   <link rel="stylesheet"
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
         integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN"
         crossorigin="anonymous">
-  <!-- Bootstrap Icons -->
   <link rel="stylesheet"
         href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <style>
-    body { background-color: #0f1117; color: #e0e0e0; }
-    .navbar { background-color: #1a1d27 !important; border-bottom: 1px solid #2a2d3e; }
-    .card {
-      background-color: #1a1d27;
-      border: 1px solid #2a2d3e;
-      border-radius: 12px;
+    /* ============================================================
+       COLOR SYSTEM — IoT Dark Mode
+    ============================================================ */
+    :root {
+      --bg-base:      #0B0D14;
+      --bg-surface:   #141720;
+      --bg-elevated:  #1C1F2E;
+      --bg-border:    #252836;
+
+      --text-primary:   #F3F4F6;
+      --text-secondary: #C9CCD8;
+      --text-tertiary:  #8B90A8;
+
+      --neon-yellow: #FFD60A;
+      --neon-cyan:   #00E5FF;
+      --neon-red:    #FF4757;
+      --neon-blue:   #2979FF;
+      --neon-green:  #00E676;
+      --neon-purple: #BD00FF;
+
+      --color-success: #10B981;
+      --color-danger:  #EF4444;
+      --color-warning: #F59E0B;
+      --color-info:    #3B82F6;
+
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(0,0,0,0.5);
     }
-    .card-header { background-color: transparent; border-bottom: 1px solid #2a2d3e; }
-    .sensor-value { font-size: 2.2rem; font-weight: 700; }
-    .sensor-unit  { font-size: 0.9rem; color: #8b8fa8; }
-    .badge-auto   { background-color: #198754; }
-    .badge-manual { background-color: #dc3545; }
-    .status-dot   { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .dot-green    { background-color: #28a745; box-shadow: 0 0 6px #28a745; }
-    .dot-red      { background-color: #dc3545; box-shadow: 0 0 6px #dc3545; }
-    .dot-gray     { background-color: #6c757d; }
-    .chart-container { position: relative; height: 240px; }
-    #manual-controls .form-range { accent-color: #0d6efd; }
-    .prediction-card { border-left: 4px solid #0d6efd; }
-    .warning-card     { border-left: 4px solid #ffc107; }
+
+    /* ============================================================
+       BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* Override Bootstrap muted */
+    .text-muted { color: var(--text-tertiary) !important; }
+
+    /* ============================================================
+       NAVBAR
+    ============================================================ */
+    .navbar {
+      background-color: var(--bg-surface) !important;
+      border-bottom: 1px solid var(--bg-border);
+      padding: 0.6rem 1.25rem;
+    }
+    .navbar-brand { color: var(--text-primary) !important; font-weight: 700; font-size: 1rem; }
+
+    /* ============================================================
+       CARD
+    ============================================================ */
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--bg-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .card-header {
+      background-color: var(--bg-elevated);
+      border-bottom: 1px solid var(--bg-border);
+      border-radius: var(--radius) var(--radius) 0 0 !important;
+      color: var(--text-secondary) !important;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.65rem 1rem;
+    }
+    .card-header i { color: var(--text-tertiary); }
+
+    /* ============================================================
+       SENSOR CARDS — Row 1
+    ============================================================ */
+    .sensor-card { padding: 1.1rem 1rem; }
+    .sensor-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+    }
+    .sensor-value {
+      font-size: 2.6rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+    .sensor-unit {
+      font-size: 0.82rem;
+      color: var(--text-tertiary);
+      margin-top: 0.2rem;
+    }
+    .sv-temp   { color: var(--neon-yellow); }
+    .sv-humid  { color: var(--neon-cyan); }
+    .sv-co2    { color: var(--neon-red); }
+    .sv-co2-ok { color: var(--neon-green); }
+    .sv-co2-warn { color: var(--color-warning); }
+    .sv-light  { color: #A78BFA; }
+
+    /* ============================================================
+       STATUS DOTS
+    ============================================================ */
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .dot-green  { background: var(--neon-green);  box-shadow: 0 0 8px var(--neon-green); }
+    .dot-red    { background: var(--color-danger); box-shadow: 0 0 8px var(--color-danger); }
+    .dot-gray   { background: #4B5563; }
+
+    /* ============================================================
+       BADGES
+    ============================================================ */
+    .badge-auto   { background-color: var(--color-success) !important; color: #fff; font-size: 0.75rem; }
+    .badge-manual { background-color: var(--color-danger)  !important; color: #fff; font-size: 0.75rem; }
+
+    /* ============================================================
+       ACTUATOR PANEL
+    ============================================================ */
+    .actuator-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.55rem 0;
+      border-bottom: 1px solid var(--bg-border);
+    }
+    .actuator-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .actuator-label { color: var(--text-secondary); font-size: 0.85rem; }
+    .actuator-val   { color: var(--text-primary); font-weight: 700; font-size: 1rem; }
+
+    .fan-track {
+      height: 6px;
+      background: var(--bg-border);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 0.3rem;
+    }
+    .fan-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--neon-blue), var(--neon-cyan));
+      border-radius: 3px;
+      transition: width 0.5s ease;
+    }
+
+    /* ============================================================
+       AI PREDICTION PANEL
+    ============================================================ */
+    .prediction-card { border-left: 3px solid var(--color-info) !important; }
+
+    .pred-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--bg-border);
+    }
+    .pred-row:last-child { border-bottom: none; }
+    .pred-label { color: var(--text-secondary); font-size: 0.85rem; }
+    .pred-val   { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); }
+
+    /* ============================================================
+       SYSTEM INFO PANEL
+    ============================================================ */
+    .sysinfo-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.4rem 0;
+      border-bottom: 1px solid var(--bg-border);
+    }
+    .sysinfo-row:last-child { border-bottom: none; }
+    .sysinfo-label { color: var(--text-secondary); font-size: 0.82rem; }
+    .sysinfo-val   { color: var(--text-primary);   font-size: 0.82rem; font-weight: 600; }
+
+    /* ============================================================
+       CONTROL ROW — gộp mode + manual/auto-status vào 1 card
+    ============================================================ */
+    .control-card { padding: 1rem; }
+
+    .mode-divider {
+      width: 1px;
+      background: var(--bg-border);
+      align-self: stretch;
+      margin: 0 1.25rem;
+    }
+
+    /* AUTO status panel (thay thế hố đen) */
+    .auto-status-panel {
+      background: linear-gradient(135deg,
+        rgba(16,185,129,0.07) 0%,
+        rgba(59,130,246,0.07) 100%);
+      border: 1px solid rgba(59,130,246,0.2);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      flex: 1;
+    }
+    .auto-status-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+    }
+    .auto-stat-item { text-align: center; }
+    .auto-stat-label { font-size: 0.72rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.06em; }
+    .auto-stat-val   { font-size: 1.25rem; font-weight: 800; margin-top: 0.1rem; }
+
+    /* ============================================================
+       CHARTS
+    ============================================================ */
+    .chart-container { position: relative; height: 220px; }
+
+    /* ============================================================
+       SCROLLBAR
+    ============================================================ */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--bg-border); border-radius: 2px; }
   </style>
 </head>
 <body>
 
 <!-- ===== NAVBAR ===== -->
-<nav class="navbar navbar-dark px-3 py-2">
-  <span class="navbar-brand fw-bold">
-    <i class="bi bi-cpu me-2"></i>IoT Safety Dashboard
+<nav class="navbar navbar-dark">
+  <span class="navbar-brand">
+    <i class="bi bi-cpu me-2 text-info"></i>IoT Safety Dashboard
   </span>
   <div class="d-flex align-items-center gap-3">
-    <span id="status-uart" class="d-flex align-items-center gap-1 small">
+    <span class="d-flex align-items-center gap-2 small">
       <span class="status-dot dot-gray" id="dot-uart"></span>
-      <span id="txt-uart">Đang kết nối...</span>
+      <span id="txt-uart" style="color:var(--text-secondary)">Đang kết nối...</span>
     </span>
-    <span class="badge" id="mode-badge">AUTO</span>
-    <span class="text-muted small" id="uptime-txt"></span>
+    <span class="badge rounded-pill px-3 py-1" id="mode-badge">AUTO</span>
+    <span style="color:var(--text-tertiary);font-size:0.8rem" id="uptime-txt"></span>
   </div>
 </nav>
 
@@ -56,172 +254,250 @@
 
   <!-- ===== ROW 1: SENSOR CARDS ===== -->
   <div class="row g-3 mb-3">
+
     <div class="col-6 col-md-3">
-      <div class="card h-100 p-3">
-        <div class="sensor-unit mb-1"><i class="bi bi-thermometer-half me-1"></i>Nhiệt độ</div>
-        <div class="sensor-value text-warning" id="val-temp">--</div>
+      <div class="card sensor-card h-100">
+        <div class="sensor-label"><i class="bi bi-thermometer-half me-1"></i>Nhiệt độ</div>
+        <div class="sensor-value sv-temp" id="val-temp">--</div>
         <div class="sensor-unit">°C</div>
       </div>
     </div>
+
     <div class="col-6 col-md-3">
-      <div class="card h-100 p-3">
-        <div class="sensor-unit mb-1"><i class="bi bi-droplet me-1"></i>Độ ẩm</div>
-        <div class="sensor-value text-info" id="val-hum">--</div>
+      <div class="card sensor-card h-100">
+        <div class="sensor-label"><i class="bi bi-droplet me-1"></i>Độ ẩm</div>
+        <div class="sensor-value sv-humid" id="val-hum">--</div>
         <div class="sensor-unit">%RH</div>
       </div>
     </div>
+
     <div class="col-6 col-md-3">
-      <div class="card h-100 p-3">
-        <div class="sensor-unit mb-1"><i class="bi bi-cloud me-1"></i>CO₂</div>
-        <div class="sensor-value text-danger" id="val-co2">--</div>
+      <div class="card sensor-card h-100">
+        <div class="sensor-label"><i class="bi bi-cloud me-1"></i>CO₂</div>
+        <div class="sensor-value sv-co2" id="val-co2">--</div>
         <div class="sensor-unit">ppm</div>
       </div>
     </div>
+
     <div class="col-6 col-md-3">
-      <div class="card h-100 p-3">
-        <div class="sensor-unit mb-1"><i class="bi bi-brightness-high me-1"></i>Ánh sáng</div>
-        <div class="sensor-value text-light" id="val-light">--</div>
-        <div class="sensor-unit">raw</div>
+      <div class="card sensor-card h-100">
+        <div class="sensor-label"><i class="bi bi-brightness-high me-1"></i>Ánh sáng</div>
+        <div class="sensor-value sv-light" id="val-light">--</div>
+        <div class="sensor-unit">raw / 4095</div>
       </div>
     </div>
+
   </div>
 
+  <!-- ===== ROW 2: ACTUATORS | AI PREDICTION | SYSTEM INFO ===== -->
   <div class="row g-3 mb-3">
-    <!-- ===== ACTUATORS ===== -->
+
+    <!-- ACTUATORS -->
     <div class="col-md-4">
-      <div class="card h-100 p-3">
-        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
-          <i class="bi bi-fan me-1"></i>Actuators
-        </div>
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <span>Quạt</span>
-          <span class="fw-bold" id="act-fan">-- %</span>
-        </div>
-        <div class="progress mb-3" style="height:8px;">
-          <div class="progress-bar bg-primary" id="fan-bar" role="progressbar" style="width:0%"></div>
-        </div>
-        <div class="d-flex justify-content-between align-items-center">
-          <span>Đèn LED</span>
-          <span class="badge" id="act-led">--</span>
+      <div class="card h-100">
+        <div class="card-header"><i class="bi bi-fan me-1"></i>Actuators</div>
+        <div class="p-3">
+          <div class="actuator-row">
+            <span class="actuator-label">Quạt</span>
+            <span class="actuator-val" id="act-fan" style="color:var(--neon-blue)">-- %</span>
+          </div>
+          <div class="fan-track mt-1 mb-3">
+            <div class="fan-fill" id="fan-bar" style="width:0%"></div>
+          </div>
+          <div class="actuator-row">
+            <span class="actuator-label">Đèn LED</span>
+            <span class="badge" id="act-led">--</span>
+          </div>
+          <div class="actuator-row">
+            <span class="actuator-label">Còi báo</span>
+            <span class="badge" id="act-buzzer">--</span>
+          </div>
+          <div class="actuator-row">
+            <span class="actuator-label">Phun sương</span>
+            <span class="badge" id="act-mist">--</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- ===== AI PREDICTION ===== -->
+    <!-- AI PREDICTION -->
     <div class="col-md-4">
-      <div class="card h-100 p-3 prediction-card">
-        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
-          <i class="bi bi-robot me-1"></i>AI Dự đoán (10 phút)
-        </div>
-        <div class="d-flex justify-content-between mb-2">
-          <span class="text-muted">Nhiệt độ</span>
-          <span class="fw-bold text-warning" id="pred-temp">--</span>
-        </div>
-        <div class="d-flex justify-content-between mb-2">
-          <span class="text-muted">CO₂</span>
-          <span class="fw-bold text-danger" id="pred-co2">--</span>
-        </div>
-        <div class="d-flex justify-content-between">
-          <span class="text-muted">Gợi ý</span>
-          <span class="badge bg-info" id="pred-action">--</span>
-        </div>
-        <div class="mt-2">
-          <span class="status-dot me-1" id="dot-ai"></span>
-          <span class="small text-muted" id="ai-status-txt">Window chưa đủ mẫu</span>
+      <div class="card h-100 prediction-card">
+        <div class="card-header"><i class="bi bi-robot me-1"></i>AI Dự đoán (10 phút)</div>
+        <div class="p-3">
+          <div class="pred-row">
+            <span class="pred-label">Nhiệt độ dự đoán</span>
+            <span class="pred-val" id="pred-temp" style="color:var(--neon-yellow)">--</span>
+          </div>
+          <div class="pred-row">
+            <span class="pred-label">CO₂ dự đoán</span>
+            <span class="pred-val" id="pred-co2" style="color:var(--neon-red)">--</span>
+          </div>
+          <div class="pred-row">
+            <span class="pred-label">Hành động gợi ý</span>
+            <span class="badge bg-info fs-6 px-3" id="pred-action">--</span>
+          </div>
+          <div class="d-flex align-items-center gap-2 mt-3">
+            <span class="status-dot dot-gray" id="dot-ai"></span>
+            <span style="color:var(--text-secondary);font-size:0.8rem" id="ai-status-txt">Window chưa đủ mẫu</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- ===== SYSTEM INFO ===== -->
+    <!-- SYSTEM INFO -->
     <div class="col-md-4">
-      <div class="card h-100 p-3">
-        <div class="card-header pb-2 mb-2 fw-bold small text-uppercase text-muted">
-          <i class="bi bi-info-circle me-1"></i>Hệ thống
-        </div>
-        <div class="small">
-          <div class="d-flex justify-content-between mb-1">
-            <span class="text-muted">Window AI</span>
-            <span id="sys-window">--/10</span>
+      <div class="card h-100">
+        <div class="card-header"><i class="bi bi-info-circle me-1"></i>Hệ thống</div>
+        <div class="p-3">
+          <div class="sysinfo-row">
+            <span class="sysinfo-label">Window AI</span>
+            <span class="sysinfo-val" id="sys-window">--/10</span>
           </div>
-          <div class="d-flex justify-content-between mb-1">
-            <span class="text-muted">DB Size</span>
-            <span id="sys-db">-- MB</span>
+          <div class="sysinfo-row">
+            <span class="sysinfo-label">DB Size</span>
+            <span class="sysinfo-val" id="sys-db">-- MB</span>
           </div>
-          <div class="d-flex justify-content-between mb-1">
-            <span class="text-muted">Uptime</span>
-            <span id="sys-uptime">--</span>
+          <div class="sysinfo-row">
+            <span class="sysinfo-label">Uptime</span>
+            <span class="sysinfo-val" id="sys-uptime">--</span>
           </div>
-          <div class="d-flex justify-content-between">
-            <span class="text-muted">Cập nhật lúc</span>
-            <span id="sys-ts" class="text-truncate" style="max-width:120px">--</span>
+          <div class="sysinfo-row">
+            <span class="sysinfo-label">Cập nhật lúc</span>
+            <span class="sysinfo-val" id="sys-ts">--</span>
           </div>
         </div>
       </div>
     </div>
+
   </div>
 
-  <!-- ===== ROW 3: CONTROL PANEL ===== -->
+  <!-- ===== ROW 3: CONTROL PANEL (không còn hố đen) ===== -->
   <div class="row g-3 mb-3">
-    <div class="col-md-4">
-      <div class="card p-3">
-        <div class="card-header pb-2 mb-3 fw-bold small text-uppercase text-muted">
-          <i class="bi bi-toggles me-1"></i>Chế độ điều khiển
-        </div>
-        <div class="d-flex gap-2">
-          <button class="btn btn-success flex-fill" id="btn-auto" onclick="setMode('AUTO')">
-            <i class="bi bi-robot me-1"></i>AUTO
-          </button>
-          <button class="btn btn-outline-danger flex-fill" id="btn-manual" onclick="setMode('MANUAL')">
-            <i class="bi bi-hand-index me-1"></i>MANUAL
-          </button>
-        </div>
-        <div class="mt-2 small text-muted" id="mode-desc">AI đang nắm quyền điều khiển</div>
-      </div>
-    </div>
+    <div class="col-12">
+      <div class="card control-card">
+        <div class="d-flex align-items-stretch flex-wrap gap-3">
 
-    <div class="col-md-8" id="manual-controls" style="display:none">
-      <div class="card p-3">
-        <div class="card-header pb-2 mb-3 fw-bold small text-uppercase text-muted">
-          <i class="bi bi-sliders me-1"></i>Điều khiển thủ công
-        </div>
-        <div class="row g-3">
-          <div class="col-sm-4">
-            <label class="form-label small">Quạt: <span id="fan-label">50</span>%</label>
-            <input type="range" class="form-range" id="fan-slider" min="0" max="100" value="50"
-                   oninput="document.getElementById('fan-label').textContent=this.value">
-            <button class="btn btn-sm btn-primary w-100 mt-1" onclick="sendCmd('SET_FAN', parseInt(document.getElementById('fan-slider').value))">
-              Gửi
-            </button>
-          </div>
-          <div class="col-sm-4">
-            <label class="form-label small">Đèn LED</label>
-            <div class="d-flex gap-2 mt-2">
-              <button class="btn btn-sm btn-warning flex-fill" onclick="sendCmd('SET_LED', 1)">
-                <i class="bi bi-lightbulb-fill"></i> Bật
+          <!-- Cột trái: Mode switch -->
+          <div style="min-width:200px">
+            <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:0.75rem">
+              <i class="bi bi-toggles me-1"></i>Chế độ điều khiển
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <button class="btn btn-success flex-fill" id="btn-auto" onclick="setMode('AUTO')">
+                <i class="bi bi-robot me-1"></i>AUTO
               </button>
-              <button class="btn btn-sm btn-secondary flex-fill" onclick="sendCmd('SET_LED', 0)">
-                <i class="bi bi-lightbulb"></i> Tắt
+              <button class="btn btn-outline-danger flex-fill" id="btn-manual" onclick="setMode('MANUAL')">
+                <i class="bi bi-hand-index me-1"></i>MANUAL
               </button>
             </div>
+            <div style="font-size:0.82rem;color:var(--text-secondary)" id="mode-desc">AI đang nắm quyền điều khiển</div>
           </div>
-          <div class="col-sm-4">
-            <label class="form-label small">Setpoint nhiệt: <span id="temp-label">28</span>°C</label>
-            <input type="range" class="form-range" id="temp-slider" min="15" max="40" value="28" step="0.5"
-                   oninput="document.getElementById('temp-label').textContent=parseFloat(this.value).toFixed(1)">
-            <button class="btn btn-sm btn-warning w-100 mt-1"
-                    onclick="sendCmd('SET_TEMP', parseFloat(document.getElementById('temp-slider').value))">
-              Gửi
-            </button>
-          </div>
-        </div>
-        <div class="mt-2 small" id="cmd-feedback"></div>
-      </div>
-    </div>
 
-    <div class="col-md-8" id="auto-placeholder">
-      <div class="card p-3 h-100 d-flex align-items-center justify-content-center text-muted">
-        <i class="bi bi-robot fs-1 mb-2"></i>
-        <div>AI đang tự động điều khiển. Chuyển sang MANUAL để can thiệp.</div>
+          <div class="mode-divider d-none d-md-block"></div>
+
+          <!-- Cột phải: AUTO status panel (thay hố đen) -->
+          <div class="auto-status-panel flex-fill" id="auto-placeholder">
+            <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:0.75rem">
+              <i class="bi bi-activity me-1"></i>Trạng thái tự động
+            </div>
+            <div class="auto-status-grid">
+              <div class="auto-stat-item">
+                <div class="auto-stat-label">Nhiệt độ hiện tại</div>
+                <div class="auto-stat-val sv-temp" id="auto-temp">--</div>
+              </div>
+              <div class="auto-stat-item">
+                <div class="auto-stat-label">CO₂ hiện tại</div>
+                <div class="auto-stat-val sv-co2" id="auto-co2">--</div>
+              </div>
+              <div class="auto-stat-item">
+                <div class="auto-stat-label">Quạt đang chạy</div>
+                <div class="auto-stat-val" id="auto-fan" style="color:var(--neon-cyan)">-- %</div>
+              </div>
+              <div class="auto-stat-item">
+                <div class="auto-stat-label">Còi báo</div>
+                <div class="auto-stat-val" id="auto-buzzer" style="color:var(--color-danger)">--</div>
+              </div>
+              <div class="auto-stat-item">
+                <div class="auto-stat-label">Phun sương</div>
+                <div class="auto-stat-val" id="auto-mist" style="color:var(--neon-cyan)">--</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cột phải: MANUAL controls (ẩn mặc định) -->
+          <div class="flex-fill" id="manual-controls" style="display:none">
+            <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:0.75rem">
+              <i class="bi bi-sliders me-1"></i>Điều khiển thủ công
+            </div>
+            <div class="row g-3">
+              <div class="col-sm-6">
+                <label class="form-label" style="color:var(--text-secondary);font-size:0.85rem">
+                  Quạt: <span id="fan-label" style="color:var(--neon-blue);font-weight:700">50</span>%
+                </label>
+                <input type="range" class="form-range" id="fan-slider" min="0" max="100" value="50"
+                       style="accent-color:var(--neon-blue)"
+                       oninput="document.getElementById('fan-label').textContent=this.value">
+                <button class="btn btn-sm w-100 mt-1"
+                        style="background:var(--neon-blue);color:#fff;border:none"
+                        onclick="sendCmd('SET_FAN', parseInt(document.getElementById('fan-slider').value))">
+                  Gửi lệnh quạt
+                </button>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label" style="color:var(--text-secondary);font-size:0.85rem">
+                  Setpoint Nhiệt độ: <span id="temp-label" style="color:var(--neon-yellow);font-weight:700">28.0</span>°C
+                </label>
+                <input type="range" class="form-range" id="temp-slider" min="15" max="40" value="28" step="0.5"
+                       style="accent-color:var(--neon-yellow)"
+                       oninput="document.getElementById('temp-label').textContent=parseFloat(this.value).toFixed(1)">
+                <button class="btn btn-sm w-100 mt-1"
+                        style="background:var(--neon-yellow);color:#000;border:none"
+                        onclick="sendCmd('SET_TEMP', parseFloat(document.getElementById('temp-slider').value))">
+                  Gửi setpoint
+                </button>
+              </div>
+            </div>
+            
+            <div class="row g-3 mt-1">
+              <div class="col-sm-4">
+                <label class="form-label" style="color:var(--text-secondary);font-size:0.85rem">Đèn LED</label>
+                <div class="d-flex gap-2 mt-2">
+                  <button class="btn btn-sm flex-fill" style="background:var(--color-warning);color:#000;border:none" onclick="sendCmd('SET_LED', 1)">
+                    <i class="bi bi-lightbulb-fill"></i> Bật
+                  </button>
+                  <button class="btn btn-sm btn-secondary flex-fill" onclick="sendCmd('SET_LED', 0)">
+                    <i class="bi bi-lightbulb"></i> Tắt
+                  </button>
+                </div>
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label" style="color:var(--text-secondary);font-size:0.85rem">Còi báo</label>
+                <div class="d-flex gap-2 mt-2">
+                  <button class="btn btn-sm flex-fill" style="background:var(--color-danger);color:#fff;border:none" onclick="sendCmd('SET_BUZZER', 1)">
+                    <i class="bi bi-bell-fill"></i> Bật
+                  </button>
+                  <button class="btn btn-sm btn-secondary flex-fill" onclick="sendCmd('SET_BUZZER', 0)">
+                    <i class="bi bi-bell-slash"></i> Tắt
+                  </button>
+                </div>
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label" style="color:var(--text-secondary);font-size:0.85rem">Phun sương</label>
+                <div class="d-flex gap-2 mt-2">
+                  <button class="btn btn-sm flex-fill" style="background:var(--neon-cyan);color:#000;border:none" onclick="sendCmd('SET_MIST', 1)">
+                    <i class="bi bi-droplet-fill"></i> Bật
+                  </button>
+                  <button class="btn btn-sm btn-secondary flex-fill" onclick="sendCmd('SET_MIST', 0)">
+                    <i class="bi bi-droplet"></i> Tắt
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="mt-2 small" id="cmd-feedback"></div>
+          </div>
+
+        </div>
       </div>
     </div>
   </div>
@@ -230,29 +506,25 @@
   <div class="row g-3">
     <div class="col-md-6">
       <div class="card p-3">
-        <div class="card-header pb-2 mb-2 fw-bold small text-muted">
-          <i class="bi bi-graph-up me-1"></i>Nhiệt độ & Độ ẩm (1h)
-        </div>
-        <div class="chart-container">
+        <div class="card-header"><i class="bi bi-graph-up me-1"></i>Nhiệt độ & Độ ẩm (1h)</div>
+        <div class="chart-container mt-2">
           <canvas id="chart-temp"></canvas>
         </div>
       </div>
     </div>
     <div class="col-md-6">
       <div class="card p-3">
-        <div class="card-header pb-2 mb-2 fw-bold small text-muted">
-          <i class="bi bi-graph-up me-1"></i>CO₂ & Quạt (1h)
-        </div>
-        <div class="chart-container">
+        <div class="card-header"><i class="bi bi-graph-up me-1"></i>CO₂ & Quạt (1h)</div>
+        <div class="chart-container mt-2">
           <canvas id="chart-co2"></canvas>
         </div>
       </div>
     </div>
   </div>
 
-</div><!-- /container -->
+</div>
 
-<!-- Toast notification -->
+<!-- Toast -->
 <div class="position-fixed bottom-0 end-0 p-3" style="z-index:9999">
   <div id="toast-msg" class="toast align-items-center text-white border-0" role="alert">
     <div class="d-flex">

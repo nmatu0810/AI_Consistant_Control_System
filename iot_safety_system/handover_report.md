@@ -10,8 +10,8 @@
 
 **Tên:** IoT Safety System — Hệ thống giám sát và kiểm soát môi trường an toàn.  
 **Mô tả:** Hệ thống nhúng AI-Assisted gồm 2 tầng:
-- **Tầng 1 — Sensor Node:** Vi điều khiển **STM32F407VGT6 Discovery** thu thập dữ liệu cảm biến, chạy vòng điều khiển PID quạt tản nhiệt, giao tiếp UART với Gateway.
-- **Tầng 2 — Edge Gateway:** **Raspberry Pi** nhận dữ liệu từ STM32 qua UART, chạy model AI (LSTM TFLite) dự đoán môi trường, đẩy dữ liệu lên Cloud/Dashboard.
+- **Tầng 1 — Sensor Node:** Vi điều khiển **ESP32 Discovery** thu thập dữ liệu cảm biến, chạy vòng điều khiển PID quạt tản nhiệt, giao tiếp UART với Gateway.
+- **Tầng 2 — Edge Gateway:** **Raspberry Pi** nhận dữ liệu từ ESP32 qua UART, chạy model AI (LSTM TFLite) dự đoán môi trường, đẩy dữ liệu lên Cloud/Dashboard.
 
 **Workspace chính:** `d:\VKU\DACN1\iot_safety_system\`  
 **Thư mục Sensor Node:** `src/sensor_node/`  
@@ -24,7 +24,7 @@
 | Phase | Tên | Trạng thái |
 |:---:|:---|:---:|
 | Phase 4 | Training & Tối ưu hóa Model AI (LSTM → TFLite) | ✅ XONG |
-| Phase 1 | Firmware STM32 Sensor Node | ✅ XONG |
+| Phase 1 | Firmware ESP32 Sensor Node | ✅ XONG |
 | Phase 2 | Python Gateway trên Raspberry Pi | ⏳ CHƯA BẮT ĐẦU |
 | Phase 3 | Dashboard & Cloud | ⏳ CHƯA BẮT ĐẦU |
 
@@ -39,12 +39,12 @@
 
 ---
 
-## 4. PHASE 1 — FIRMWARE STM32 (ĐÃ HOÀN THÀNH)
+## 4. PHASE 1 — FIRMWARE ESP32 (ĐÃ HOÀN THÀNH)
 
 ### 4.1. Cấu hình Build (platformio.ini)
-- **Board:** `disco_f407vg` (STM32F407VGT6, 168MHz, 128KB RAM, 1MB Flash)
-- **Framework:** `stm32cube` (HAL)
-- **FreeRTOS:** `linlin-study/FreeRTOS-Kernel@^10.4.4-1` ← **Bắt buộc dùng version này**, các version cũ của `mincrmatt12/STM32Cube Middleware-FreeRTOS` bị lỗi VFP ARM IT Block với GCC 7.2.1.
+- **Board:** `disco_f407vg` (ESP32, 168MHz, 128KB RAM, 1MB Flash)
+- **Framework:** `esp32cube` (HAL)
+- **FreeRTOS:** `linlin-study/FreeRTOS-Kernel@^10.4.4-1` ← **Bắt buộc dùng version này**, các version cũ của `mincrmatt12/ESP32Cube Middleware-FreeRTOS` bị lỗi VFP ARM IT Block với GCC 7.2.1.
 - **Kết quả build:** Flash 39KB / 1MB (3.8%), RAM 9.8KB / 128KB (7.5%) — ✅ BUILD THÀNH CÔNG
 
 ### 4.2. Kiến trúc FreeRTOS — 5 Task Tĩnh
@@ -66,22 +66,22 @@
 **Khuôn khung Frame chuẩn:** `PAYLOAD*CHECKSUM\n`  
 **Checksum:** XOR 1-byte toàn bộ phần PAYLOAD, encode HEX 2 ký tự (uppercase).
 
-- **STM32 → Pi (LoggerTask phát):**  
+- **ESP32 → Pi (LoggerTask phát):**  
   `DATA:28.5:62.3:450:1500:75:0*4F\n`  
   *(Nhiệt độ °C : Độ ẩm %RH : CO2 ppm : Ánh sáng ADC : Duty quạt % : Relay 0/1)*
 
-- **Pi → STM32 (CommTask nhận):**  
+- **Pi → ESP32 (CommTask nhận):**  
   `CMD:SET_TEMP:26.0*2A\n`  
   Các action hợp lệ: `SET_TEMP`, `SET_FAN` (0-100), `SET_LED` (0/1), `PING`
 
-- **STM32 → Pi (CommTask phản hồi):**  
+- **ESP32 → Pi (CommTask phản hồi):**  
   `ACK:SET_TEMP:26.0*3B\n`
 
 **Cơ chế nhận:** Byte-by-byte ISR → Ring Buffer 256 byte → Notify CommTask khi nhận `\n`.
 
 ### 4.4. Sơ Đồ Chân Phần Cứng (Đã Chốt)
 
-| Chân STM32 | Chức năng | Thiết bị đầu kia |
+| Chân ESP32 | Chức năng | Thiết bị đầu kia |
 |:---:|:---|:---|
 | `PA1` | ADC1_IN1 | AO — Module LDR quang trở |
 | `PA2` | USART2_TX | RX của PC/Raspberry Pi |
@@ -100,7 +100,7 @@
 **Lưu ý L298N:**  
 - ENA → PA6 (PWM). Rút chốt nhựa jump trên ENA trước.  
 - IN1 → 3V3, IN2 → GND (cố định chiều quay).  
-- GND của L298N/nguồn 12V **phải nối chung** với GND của STM32.  
+- GND của L298N/nguồn 12V **phải nối chung** với GND của ESP32.  
 - OUT1 & OUT2 → 2 dây quạt.
 
 **Lưu ý CCS811:** Bắt buộc VCC = 3.3V, cắm 5V sẽ cháy IC ngay.
@@ -120,14 +120,14 @@
 
 ## 5. CÔNG CỤ HỖ TRỢ ĐÃ TẠO
 
-- **`tools/simulator/stm_uart_tester.py`** — Script Python test giao tiếp UART từ Windows PC, build & verify checksum frame, gửi lệnh `CMD:FAN:80`, đọc `DATA:...` từ STM32. Cần cài: `pip install pyserial`.
+- **`tools/simulator/stm_uart_tester.py`** — Script Python test giao tiếp UART từ Windows PC, build & verify checksum frame, gửi lệnh `CMD:FAN:80`, đọc `DATA:...` từ ESP32. Cần cài: `pip install pyserial`.
 
 ---
 
 ## 6. VẤN ĐỀ CHƯA GIẢI QUYẾT / CẦN LÀM TIẾP
 
 > [!IMPORTANT]
-> **Blocker hiện tại:** User phản ánh kết nối UART giữa STM32 và PC không nhận được data.
+> **Blocker hiện tại:** User phản ánh kết nối UART giữa ESP32 và PC không nhận được data.
 
 **Nguyên nhân cần điều tra (theo thứ tự ưu tiên):**
 1. **FreeRTOS chưa chạy được:** Nếu board bị IWDG reset loop (5 giây), LoggerTask không kịp gửi data. Cần kiểm tra xem board có bị reset liên tục không (LED nhấp nháy lạ).
@@ -146,7 +146,7 @@
 ```
 iot_safety_system/
 ├── src/
-│   ├── sensor_node/              ← Firmware STM32 (PlatformIO project)
+│   ├── sensor_node/              ← Firmware ESP32 (PlatformIO project)
 │   │   ├── platformio.ini        ← Cấu hình build (FreeRTOS 10.4.4)
 │   │   └── src/
 │   │       ├── main.c            ← Init, Task creation, Clock 168MHz

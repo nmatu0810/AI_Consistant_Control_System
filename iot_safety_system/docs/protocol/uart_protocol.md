@@ -1,4 +1,4 @@
-# UART Protocol - STM32F407 <-> Raspberry Pi
+# UART Protocol - ESP32 <-> Raspberry Pi
 
 ## 1. Thông số vật lý
 
@@ -6,7 +6,7 @@
 |---------|---------|
 | Baud rate | 115200 |
 | Format | 8N1 (8 data bits, No parity, 1 stop bit) |
-| Connector | STM32 USART2 (PA2=TX, PA3=RX) ↔ Pi `/dev/ttyS0` hoặc `/dev/ttyAMA0` |
+| Connector | ESP32 USART2 (PA2=TX, PA3=RX) ↔ Pi `/dev/ttyS0` hoặc `/dev/ttyAMA0` |
 | Frame limit | Tối đa 128 bytes/frame |
 | Voltage level | 3.3V TTL (cả hai phía đều 3.3V — KHÔNG cần level shifter) |
 
@@ -27,7 +27,7 @@
 
 ---
 
-## 3. Chiều STM32 → Pi — Telemetry Data
+## 3. Chiều ESP32 → Pi — Telemetry Data
 
 Gửi định kỳ mỗi **2 giây** từ `LoggerTask`.
 
@@ -57,7 +57,7 @@ DATA:25.3:60.1:412:2048:75:1*6B\n
 
 ---
 
-## 4. Chiều Pi → STM32 — Command
+## 4. Chiều Pi → ESP32 — Command
 
 Gửi khi AI phát hiện bất thường hoặc user thao tác trên Web Dashboard.
 
@@ -83,13 +83,13 @@ CMD:PING:0*31\n
 | `SET_FAN` | uint8 | 0 ~ 100 | Ghi đè duty cycle PWM quạt |
 | `SET_LED` | uint8 | 0 hoặc 1 | Bật / tắt đèn khẩn cấp qua Relay |
 | `SET_TEMP` | float | 10.0 ~ 60.0 | Cập nhật Setpoint cho vòng lặp PID |
-| `PING` | uint8 (= 0) | 0 | Kiểm tra STM32 còn phản hồi không |
+| `PING` | uint8 (= 0) | 0 | Kiểm tra ESP32 còn phản hồi không |
 
 ---
 
-## 5. Cơ chế ACK từ STM32 → Pi
+## 5. Cơ chế ACK từ ESP32 → Pi
 
-Sau mỗi `CMD` nhận được hợp lệ (đúng format + checksum pass), STM32 **bắt buộc** phản hồi một frame ACK trong vòng **500ms**:
+Sau mỗi `CMD` nhận được hợp lệ (đúng format + checksum pass), ESP32 **bắt buộc** phản hồi một frame ACK trong vòng **500ms**:
 
 ### Cú pháp:
 
@@ -109,13 +109,13 @@ ACK:PING:0*44\n
 - Pi chờ ACK tối đa **2 giây** sau khi gửi CMD.
 - Nếu không nhận được ACK hoặc ACK sai checksum → **retry 1 lần**.
 - Sau 2 lần thất bại → ghi log `WARN:CMD_NO_ACK:<ACTION>`, cập nhật `uart_connected = False` trên Dashboard.
-- **Không retry vô hạn** để tránh bão lệnh khi STM32 bị treo.
+- **Không retry vô hạn** để tránh bão lệnh khi ESP32 bị treo.
 
 ---
 
 ## 6. Thuật toán Checksum (XOR)
 
-Áp dụng **cả hai chiều** (Pi và STM32).
+Áp dụng **cả hai chiều** (Pi và ESP32).
 
 **Quy tắc:** XOR toàn bộ byte ASCII từ ký tự đầu tiên của frame cho đến **ngay trước** dấu `*`.
 
@@ -124,7 +124,7 @@ ACK:PING:0*44\n
 Frame: `DATA:25.3:60.1:412:2048:75:1`
 → XOR lần lượt từng byte ASCII của chuỗi trên → kết quả là giá trị hex 2 ký tự.
 
-### Hàm C trên STM32 — Manual Parser (KHÔNG dùng sscanf):
+### Hàm C trên ESP32 — Manual Parser (KHÔNG dùng sscanf):
 
 ```c
 /**
@@ -171,7 +171,7 @@ uint8_t verify_checksum(const char *frame)
 
 ## 7. Cơ chế xử lý lỗi (Fault Tolerance)
 
-### Phía STM32:
+### Phía ESP32:
 
 | Tình huống | Hành động |
 |------------|-----------|

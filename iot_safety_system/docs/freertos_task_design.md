@@ -1,4 +1,4 @@
-# FreeRTOS Task Design — STM32F407
+# FreeRTOS Task Design — ESP32 (ESP-IDF)
 
 ## 1. Sơ đồ Kiến trúc Đa nhiệm & Luồng Dữ liệu
 
@@ -43,11 +43,11 @@ Mô hình **Shared State + Mutex**. Dữ liệu cảm biến và cấu hình PID
 |----------|--------------|--------|--------|
 | `SensorState` (struct) | `xSensorMutex` | SensorTask | PIDTask, LoggerTask, DisplayTask |
 | `SystemConfig` (struct) | `xConfigMutex` | CommTask | PIDTask |
-| `UART2_TX` (USART2 TX) | `xUartTxMutex` | LoggerTask, CommTask (ACK) | — |
-| Bus I2C1 | Tách vật lý | SensorTask (CCS811) | — |
-| Bus I2C2 | Tách vật lý | DisplayTask (OLED) | — |
+| `UART2_TX` (UART_NUM_2 TX) | `xUartTxMutex` | LoggerTask, CommTask (ACK) | — |
+| Bus I2C0 (GPIO22/21) | Tách vật lý | SensorTask (CCS811) | — |
+| Bus SPI2 (GPIO14/13) | Tách vật lý | DisplayTask (OLED SSD1306) | — |
 
-> **Lý do tách I2C:** CCS811 và SSD1306 không tranh chấp bus, loại bỏ hoàn toàn nhu cầu mutex cho I2C.
+> **Thiết kế bus:** CCS811 dùng I2C0, OLED SSD1306 dùng SPI2 — không tranh chấp, không cần mutex cho bus.
 
 ---
 
@@ -55,9 +55,9 @@ Mô hình **Shared State + Mutex**. Dữ liệu cảm biến và cấu hình PID
 
 ### 3.1. SensorTask — Priority 2
 
-- **Chu kỳ:** 1000ms (`vTaskDelay(pdMS_TO_TICKS(1000))`)
-- **Ngoại vi:** DHT22 (bit-bang PA4), CCS811 (I2C1 — PB6/PB7), LDR (ADC1 CH1 — PA1)
-- **Giới hạn timeout HAL:** Mỗi lần gọi `HAL_I2C_*` phải dùng timeout tối đa 50ms. Nếu timeout → giữ giá trị cũ, không treo task.
+- **Chu kỳ:** 2000ms (`vTaskDelay(pdMS_TO_TICKS(2000))`)
+- **Ngoại vi:** DHT22 (bit-bang GPIO4), CCS811 (I2C0 — GPIO22/GPIO21), LDR (ADC1_CH6 — GPIO34)
+- **Giới hạn timeout I2C:** Mỗi lần gọi `i2c_master_cmd_begin()` phải dùng timeout tối đa 50ms. Nếu timeout → giữ giá trị cũ, không treo task.
 
 **Luồng:**
 ```
@@ -72,31 +72,20 @@ Mô hình **Shared State + Mutex**. Dữ liệu cảm biến và cấu hình PID
 
 ### 3.2. CommTask — Priority 4 (Cao nhất)
 
-- **Kiểu:** Event-driven — **KHÔNG** dùng vTaskDelay.
-- **Cơ chế đánh thức:** ISR UART2_RX gọi `vTaskNotifyGiveFromISR()` khi bắt được `\n`. CommTask chờ bằng `ulTaskNotifyTake(pdTRUE, portMAX_DELAY)`.
-- **Stack:** 256 Words. Không dùng `sscanf` trong task này — tự parse thủ công.
+- **Kiểu:** Event-driven — block trên `uart_read_bytes()`, **KHÔNG** dùng vTaskDelay.
+- **Cơ chế:** ESP-IDF UART driver dùng ISR nội bộ để đẩy byte vào RX buffer. CommTask block trên `uart_read_bytes(UART_NUM_2, &byte, 1, portMAX_DELAY)` cho đến khi có byte.
+- **Stack:** 4096 bytes. Không dùng `sscanf` trong task này — tự parse thủ công.
 
 **Luồng:**
 ```
-ulTaskNotifyTake(pdTRUE, portMAX_DELAY)  ← Block, chờ ISR đánh thức
-→ Copy ring buffer vào local char array
+uart_read_bytes(..., portMAX_DELAY)  ← Block trên UART RX buffer
+→ Build frame byte-by-byte cho đến khi gặp '\n'
 → verify_checksum()  → fail: drop, tiếp tục
 → Parse ACTION và VALUE
 → xSemaphoreTake(xConfigMutex, pdMS_TO_TICKS(50))
 → Cập nhật SystemConfig
 → xSemaphoreGive(xConfigMutex)
 → Gửi ACK frame qua UART (xUartTxMutex)
-```
-
-**ISR UART2_RX (không phải task):**
-```c
-// Trong HAL_UART_RxCpltCallback hoặc IRQHandler
-ring_buffer_push(byte);
-if (byte == '\n') {
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    vTaskNotifyGiveFromISR(xCommTaskHandle, &xHigherPriorityTaskWoken);
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-}
 ```
 
 ---
@@ -126,7 +115,8 @@ if (output_raw > 100.0f) {
 }
 
 prev_error = error;
-__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (uint32_t)(output * MAX_CCR / 100));
+ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, (uint32_t)(output * 1024 / 100));
+ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 ```
 
 **Luồng:**
@@ -155,9 +145,9 @@ vTaskDelay(pdMS_TO_TICKS(2000))
 → xSemaphoreGive(xSensorMutex)
 → snprintf() frame: DATA:<T>:<H>:<CO2>:<L>:<FAN>:<LED>*<XOR>\n
 → xSemaphoreTake(xUartTxMutex, pdMS_TO_TICKS(200))
-→ HAL_UART_Transmit()
+→ uart_write_bytes(UART_NUM_2, ...)
 → xSemaphoreGive(xUartTxMutex)
-→ HAL_IWDG_Refresh(&hiwdg)   ← IWDG kick ở đây
+→ esp_task_wdt_reset()   ← Task WDT kick ở đây
 ```
 
 ---
@@ -165,7 +155,7 @@ vTaskDelay(pdMS_TO_TICKS(2000))
 ### 3.5. DisplayTask — Priority 1 (Thấp nhất)
 
 - **Chu kỳ:** 2000ms.
-- **Ngoại vi:** SSD1306 qua I2C2 (PB10/PB11) — tách hoàn toàn khỏi I2C1 của cảm biến.
+- **Ngoại vi:** SSD1306 qua SPI2 (GPIO14/GPIO13) — tách hoàn toàn khỏi I2C0 của cảm biến.
 - **Lý do priority thấp:** Delay màn hình 2-4 giây không ảnh hưởng an toàn hệ thống.
 
 **Luồng:**
@@ -186,37 +176,36 @@ vTaskDelay(pdMS_TO_TICKS(2000))
 
 | Tham số | Giá trị |
 |---------|---------|
-| Prescaler | `/256` |
-| Reload value | Tính để timeout = **5 giây** |
-| Nơi kick | `LoggerTask`, cuối mỗi chu kỳ 2s |
-| Kết quả khi timeout | MCU reset toàn bộ → FreeRTOS khởi động lại → Relay và PWM về trạng thái mặc định (an toàn) |
+| Cơ chế | ESP-IDF Task Watchdog Timer (`esp_task_wdt`) |
+| Timeout | **5 giây** (cấu hình qua `sdkconfig.defaults`) |
+| Đăng ký task | `esp_task_wdt_add(NULL)` trong `LoggerTask_Init()` |
+| Nơi kick | `LoggerTask`, cuối mỗi chu kỳ 2s (`esp_task_wdt_reset()`) |
+| Kết quả khi timeout | `trigger_panic=true` → ESP32 panic dump → chip reset → FreeRTOS khởi động lại → Relay và LEDC về trạng thái an toàn |
 
 > **Lý do chọn LoggerTask để kick:** LoggerTask là task cuối cùng trong chuỗi đọc cảm biến → xử lý → gửi. Nếu bất kỳ bước nào trên chuỗi bị treo, LoggerTask không thể hoàn thành → watchdog hết hạn → reset an toàn.
 
 ---
 
-## 5. Cấu hình FreeRTOS bắt buộc (`FreeRTOSConfig.h`)
+## 5. Cấu hình FreeRTOS bắt buộc (`sdkconfig.defaults`)
 
-```c
-#define configUSE_PREEMPTION                    1
-#define configUSE_TIME_SLICING                  1
-#define configSUPPORT_STATIC_ALLOCATION         1
-#define configSUPPORT_DYNAMIC_ALLOCATION        0   /* Cấm hoàn toàn heap động */
-#define configCHECK_FOR_STACK_OVERFLOW          2   /* Bắt stack overflow ngay */
-#define configUSE_MUTEXES                       1
-#define configUSE_TASK_NOTIFICATIONS            1   /* Cho vTaskNotifyGiveFromISR */
-#define configTICK_RATE_HZ                      1000
-#define configMAX_PRIORITIES                    5
+ESP-IDF quản lý FreeRTOS config qua `sdkconfig.defaults` — không cần `FreeRTOSConfig.h` tùy chỉnh:
+
+```
+CONFIG_FREERTOS_HZ=1000
+CONFIG_FREERTOS_CHECK_STACKOVERFLOW_CANARY=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
 ```
 
 ---
 
 ## 6. Bảng tổng hợp Priority & Stack
 
-| Task | Priority | Stack (Words) | Chu kỳ | Ghi chú |
-|------|----------|---------------|--------|---------|
-| CommTask | 4 | 256 | Event (ISR) | Cao nhất — phản hồi lệnh từ Pi |
-| PIDTask | 3 | 256 | 500ms tuyệt đối | Không bao giờ bị SensorTask block |
-| SensorTask | 2 | 512 | 1000ms | Stack lớn hơn do I2C + bit-bang |
-| LoggerTask | 2 | 256 | 2000ms | Cùng priority SensorTask — round-robin |
-| DisplayTask | 1 | 256 | 2000ms | Thấp nhất — không ảnh hưởng safety |
+| Task | Priority | Stack (bytes) | Chu kỳ | Ghi chú |
+|------|----------|--------------|--------|---------|
+| CommTask | 4 | 4096 | Event (uart_read_bytes) | Cao nhất — phản hồi lệnh từ Pi |
+| PIDTask | 3 | 4096 | 500ms tuyệt đối | Không bao giờ bị SensorTask block |
+| SensorTask | 2 | 8192 | 2000ms | Stack lớn hơn do I2C + bit-bang DHT22 |
+| LoggerTask | 2 | 4096 | 2000ms | Cùng priority SensorTask — round-robin |
+| DisplayTask | 1 | 4096 | 2000ms | Thấp nhất — không ảnh hưởng safety |

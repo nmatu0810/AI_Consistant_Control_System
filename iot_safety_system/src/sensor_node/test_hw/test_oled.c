@@ -1,8 +1,8 @@
-/**
- * test_oled.c — BIT-BANG SPI test cho SSD1306 OLED
+﻿/**
+ * test_oled.c â€” BIT-BANG SPI test cho SSD1306 OLED
  *
- * Hoàn toàn KHÔNG dùng HAL_SPI, KHÔNG dùng SPI peripheral.
- * Chỉ dùng GPIO toggle thuần — loại trừ mọi bug HAL SPI.
+ * HoÃ n toÃ n KHÃ”NG dÃ¹ng HAL_SPI, KHÃ”NG dÃ¹ng SPI peripheral.
+ * Chá»‰ dÃ¹ng GPIO toggle thuáº§n â€” loáº¡i trá»« má»i bug HAL SPI.
  *
  * Pinout:
  *   PA5 = SCK   (Clock)
@@ -11,16 +11,16 @@
  *   PB1 = DC    (Data/Command)
  *   PB2 = CS    (Chip Select)
  *
- * LED onboard (chẩn đoán):
- *   PD12 = Xanh lá  → Code bắt đầu
- *   PD13 = Cam      → GPIO init xong
- *   PD14 = Đỏ       → OLED init xong
- *   PD14+PD15 nhấp nháy → Đang fill màn hình
+ * LED onboard (cháº©n Ä‘oÃ¡n):
+ *   PD12 = Xanh lÃ¡  â†’ Code báº¯t Ä‘áº§u
+ *   PD13 = Cam      â†’ GPIO init xong
+ *   PD14 = Äá»       â†’ OLED init xong
+ *   PD14+PD15 nháº¥p nhÃ¡y â†’ Äang fill mÃ n hÃ¬nh
  */
-#include "stm32f4xx_hal.h"
+#include "esp32f4xx_hal.h"
 
 /* ------------------------------------------------------------------ */
-/* Spin delay — không phụ thuộc SysTick                               */
+/* Spin delay â€” khÃ´ng phá»¥ thuá»™c SysTick                               */
 /* ------------------------------------------------------------------ */
 static void spin_ms(volatile uint32_t ms)
 {
@@ -65,7 +65,7 @@ static void spin_ms(volatile uint32_t ms)
 #define LED_B  GPIO_PIN_15
 
 /* ------------------------------------------------------------------ */
-/* GPIO Init — tất cả output push-pull                                 */
+/* GPIO Init â€” táº¥t cáº£ output push-pull                                 */
 /* ------------------------------------------------------------------ */
 static void gpio_init(void)
 {
@@ -91,7 +91,7 @@ static void gpio_init(void)
     g.Pin = LED_G | LED_O | LED_R | LED_B;
     HAL_GPIO_Init(GPIOD, &g);
 
-    /* Trạng thái mặc định */
+    /* Tráº¡ng thÃ¡i máº·c Ä‘á»‹nh */
     OLED_CLK_H(); OLED_DAT_H();
     OLED_RST_H(); OLED_DC_H(); OLED_CS_H();
 }
@@ -130,7 +130,7 @@ static void oled_data_byte(uint8_t data)
 
 static void oled_init(void)
 {
-    /* Hardware reset — kéo thấp 10ms */
+    /* Hardware reset â€” kÃ©o tháº¥p 10ms */
     OLED_RST_L();
     spin_ms(10);
     OLED_RST_H();
@@ -178,13 +178,13 @@ int main(void)
 {
     HAL_Init();
 
-    /* *** QUAN TRỌNG ***
-     * FreeRTOS middleware được build kèm nhưng scheduler chưa start.
-     * SysTick_Handler trong port.c gọi xTaskIncrementTick() → pxCurrentTCB=NULL → HardFault.
-     * Tắt SysTick interrupt để ngăn crash. Dùng spin_ms() thay thế. */
+    /* *** QUAN TRá»ŒNG ***
+     * FreeRTOS middleware Ä‘Æ°á»£c build kÃ¨m nhÆ°ng scheduler chÆ°a start.
+     * SysTick_Handler trong port.c gá»i xTaskIncrementTick() â†’ pxCurrentTCB=NULL â†’ HardFault.
+     * Táº¯t SysTick interrupt Ä‘á»ƒ ngÄƒn crash. DÃ¹ng spin_ms() thay tháº¿. */
     SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
 
-    /* [STEP 0] Bật PD12 xanh — xác nhận vào main */
+    /* [STEP 0] Báº­t PD12 xanh â€” xÃ¡c nháº­n vÃ o main */
     __HAL_RCC_GPIOD_CLK_ENABLE();
     GPIO_InitTypeDef g = {0};
     g.Pin  = LED_G; g.Mode = GPIO_MODE_OUTPUT_PP;
@@ -192,24 +192,24 @@ int main(void)
     LED_ON(LED_G);
     spin_ms(500);
 
-    /* [STEP 1] GPIO init toàn bộ — không SPI peripheral nào */
+    /* [STEP 1] GPIO init toÃ n bá»™ â€” khÃ´ng SPI peripheral nÃ o */
     gpio_init();
     LED_ON(LED_O);   /* PD13 Cam = GPIO init xong */
     spin_ms(300);
 
     /* [STEP 2] OLED init qua bit-bang */
     oled_init();
-    LED_ON(LED_R);   /* PD14 Đỏ = OLED init xong */
+    LED_ON(LED_R);   /* PD14 Äá» = OLED init xong */
     spin_ms(300);
 
-    /* [STEP 3] Fill màn và nhấp nháy LED */
+    /* [STEP 3] Fill mÃ n vÃ  nháº¥p nhÃ¡y LED */
     while (1) {
-        oled_fill(0xFF);       /* Tất cả pixel sáng */
+        oled_fill(0xFF);       /* Táº¥t cáº£ pixel sÃ¡ng */
         LED_ON(LED_B);
         LED_OFF(LED_R);
         spin_ms(800);
 
-        oled_fill(0x00);       /* Tất cả pixel tắt */
+        oled_fill(0x00);       /* Táº¥t cáº£ pixel táº¯t */
         LED_ON(LED_R);
         LED_OFF(LED_B);
         spin_ms(800);

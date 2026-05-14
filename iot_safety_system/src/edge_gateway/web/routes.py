@@ -9,18 +9,22 @@ Quy tắc bắt buộc:
 import time
 import os
 import logging
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request, current_app, render_template
 
 logger = logging.getLogger(__name__)
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
-# Giới hạn validation cho từng ACTION
+index_bp = Blueprint("index", __name__)
+
+# Giá»›i háº¡n validation cho tá»«ng ACTION
 ACTION_RULES = {
-    "SET_FAN":  {"type": int,   "min": 0,    "max": 100},
-    "SET_LED":  {"type": int,   "min": 0,    "max": 1},
-    "SET_TEMP": {"type": float, "min": 10.0, "max": 60.0},
-    "PING":     {"type": int,   "min": 0,    "max": 0},
+    "SET_FAN":    {"type": int,   "min": 0,    "max": 100},
+    "SET_LED":    {"type": int,   "min": 0,    "max": 1},
+    "SET_BUZZER": {"type": int,   "min": 0,    "max": 1},
+    "SET_MIST":   {"type": int,   "min": 0,    "max": 1},
+    "SET_TEMP":   {"type": float, "min": 10.0, "max": 60.0},
+    "PING":       {"type": int,   "min": 0,    "max": 0},
 }
 
 _start_time = time.monotonic()
@@ -49,7 +53,7 @@ def get_data():
     if data is None:
         return jsonify({
             "error": "sensor_not_ready",
-            "message": "Waiting for valid UART frame from STM32"
+            "message": "Waiting for valid UART frame from ESP32"
         }), 503
 
     prediction = state.get_ai_prediction()
@@ -65,11 +69,26 @@ def get_data():
             "light_raw":   data.get("light_raw"),
         },
         "current_actuators": {
-            "fan_duty":     actuators.get("fan_duty"),
-            "light_status": actuators.get("light_status"),
+            "fan_duty":      actuators.get("fan_duty"),
+            "light_status":  actuators.get("light_status"),
+            "buzzer_status": actuators.get("buzzer_status"),
+            "mist_status":   actuators.get("mist_status"),
         },
         "ai_prediction": prediction,
     })
+
+
+# -------------------------------------------------------------------- #
+
+@api_bp.route("/alerts", methods=["GET"])
+def get_alerts():
+    """GET /api/alerts?limit=20 — trả về danh sách cảnh báo gần nhất."""
+    try:
+        limit = int(request.args.get("limit", 20))
+    except ValueError:
+        return jsonify({"error": "invalid_params", "message": "limit must be integer"}), 400
+    rows = _get_db().query_alerts(limit=limit)
+    return jsonify({"count": len(rows), "alerts": rows})
 
 
 # -------------------------------------------------------------------- #
@@ -115,7 +134,7 @@ def send_command():
 
     if not state.is_uart_connected():
         return jsonify({"error": "uart_disconnected",
-                        "message": "STM32 is not responding"}), 503
+                        "message": "ESP32 is not responding"}), 503
 
     body   = request.get_json(silent=True) or {}
     action = body.get("action", "")
@@ -141,10 +160,10 @@ def send_command():
 
     str_val = f"{typed_val:.1f}" if rule["type"] is float else str(int(typed_val))
 
-    # Dispatch qua CommandDispatcher — không gọi serial trực tiếp
+    # Dispatch qua CommandDispatcher â€” khÃ´ng gá»i serial trá»±c tiáº¿p
     _get_dispatcher().dispatch_manual(action, str_val)
 
-    # Build frame string để trả về trong response (info only)
+    # Build frame string Ä‘á»ƒ tráº£ vá» trong response (info only)
     payload = f"CMD:{action}:{str_val}"
     xor_val = 0
     for c in payload:
@@ -177,3 +196,51 @@ def get_status():
         "uptime_seconds":              round(time.monotonic() - _start_time),
         "system_mode":                 state.get_mode(),
     })
+
+
+# -------------------------------------------------------------------- #
+# MOCK API CHO BÁO CÁO (DÙNG ĐỂ GIẢ LẬP NHIỆT ĐỘ / CO2)
+# -------------------------------------------------------------------- #
+
+@api_bp.route("/mock", methods=["POST"])
+def mock_sensor_data():
+    """Nhận JSON: {"temperature": 35.0, "co2_ppm": 2000} và tiêm vào hệ thống."""
+    state = _get_state()
+    body = request.get_json(silent=True) or {}
+    
+    # Lấy dữ liệu hiện tại làm nền, chỉ ghi đè các thông số được gửi lên
+    current = state.get_latest_data()
+    if not current:
+        from datetime import datetime, timezone
+        current = {
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
+            "temperature": 27.0,
+            "humidity": 60.0,
+            "co2_ppm": 400,
+            "light_raw": 1000,
+            "fan_duty": 0,
+            "led_status": 0,
+            "buzzer_status": 0,
+            "mist_led_status": 0
+        }
+    
+    if "temperature" in body:
+        current["temperature"] = float(body["temperature"])
+    if "co2_ppm" in body:
+        current["co2_ppm"] = int(body["co2_ppm"])
+    if "humidity" in body:
+        current["humidity"] = float(body["humidity"])
+
+    # Cập nhật time hiện tại
+    from datetime import datetime, timezone
+    current["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+    # Bơm vào StateManager (như thể nhận từ UART)
+    state.update_sensor_data(current)
+    
+    return jsonify({"status": "mocked", "data": current})
+
+
+@index_bp.route("/")
+def index():
+    return render_template("index.html")

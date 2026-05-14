@@ -15,7 +15,7 @@ Hệ thống chia làm 3 tác vụ chính chạy song song trong cùng một pro
 Tuyệt đối không dùng biến toàn cục trần trụi. Phải tạo một class `StateManager` (hoặc tương tự) chứa:
 - `latest_data` (dict): Chứa data mới nhất cho Flask đọc. **Bảo vệ bằng `threading.Lock()`**.
 - `sliding_window` (deque): Hàng đợi `collections.deque(maxlen=10)` để tích lũy dữ liệu cho AI.
-- `command_queue` (Queue): Chứa các lệnh chờ gửi xuống STM32.
+- `command_queue` (Queue): Chứa các lệnh chờ gửi xuống ESP32.
 
 ## 3. LUẬT CHO AI ENGINE (core/ai_engine.py)
 - **Input Shape:** Mô hình TFLite (LSTM/Time-series) yêu cầu dữ liệu chuỗi. BẮT BUỘC phải trích xuất đủ N mẫu từ `sliding_window` thành mảng NumPy shape `[1, N, 4]` trước khi đưa vào hàm `invoke()`.

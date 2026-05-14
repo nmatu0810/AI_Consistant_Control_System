@@ -1,27 +1,35 @@
 #include "logger_task.h"
 #include "shared_types.h"
 #include "uart_protocol.h"
-#include "stm32f4xx_hal.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "semphr.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "esp_task_wdt.h"
 #include <string.h>
 
 /* ------------------------------------------------------------------ */
 /* Extern — khai báo trong main.c                                      */
 /* ------------------------------------------------------------------ */
-extern IWDG_HandleTypeDef  hiwdg;
-extern SemaphoreHandle_t   xSensorMutex;
-extern SemaphoreHandle_t   xUartTxMutex;
-extern SensorState_t       gSensorState;
+extern SemaphoreHandle_t xSensorMutex;
+extern SemaphoreHandle_t xUartTxMutex;
+extern SensorState_t     gSensorState;
 
-void LoggerTask_Init(void) { /* Không cần khởi tạo thêm */ }
+/* ------------------------------------------------------------------ */
+
+void LoggerTask_Init(void)
+{
+    /* Đăng ký LoggerTask với Task Watchdog Timer.
+     * Nếu task không gọi esp_task_wdt_reset() trong 5s → chip reset.
+     * WDT đã cấu hình timeout=5s trong app_main() qua sdkconfig.defaults. */
+    esp_task_wdt_add(NULL);  /* NULL = task hiện tại */
+}
 
 /* ------------------------------------------------------------------ */
 
 void LoggerTask_Run(void *pvParam)
 {
     (void)pvParam;
+    LoggerTask_Init();
 
     SensorState_t snap;
     char frame[UART_FRAME_MAX_LEN];
@@ -33,7 +41,7 @@ void LoggerTask_Run(void *pvParam)
             snap = gSensorState;
             xSemaphoreGive(xSensorMutex);
         } else {
-            HAL_IWDG_Refresh(&hiwdg);
+            esp_task_wdt_reset();  /* Kick WDT dù không lấy được mutex */
             continue;
         }
 
@@ -44,6 +52,7 @@ void LoggerTask_Run(void *pvParam)
             xSemaphoreGive(xUartTxMutex);
         }
 
-        HAL_IWDG_Refresh(&hiwdg);
+        /* Kick Task Watchdog — nếu LoggerTask bị treo > 5s → WDT reset chip */
+        esp_task_wdt_reset();
     }
 }

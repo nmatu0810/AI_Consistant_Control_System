@@ -1,8 +1,8 @@
 #ifndef PID_TASK_H
 #define PID_TASK_H
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #define PID_TASK_STACK_DEPTH    256U
 #define PID_TASK_PRIORITY       3U

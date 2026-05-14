@@ -1,8 +1,8 @@
 #ifndef LOGGER_TASK_H
 #define LOGGER_TASK_H
 
-#include "FreeRTOS.h"
-#include "task.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #define LOGGER_TASK_STACK_DEPTH     256U
 #define LOGGER_TASK_PRIORITY        2U

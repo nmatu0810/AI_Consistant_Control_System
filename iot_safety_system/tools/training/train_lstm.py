@@ -20,12 +20,16 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")   # Không cần display
 import matplotlib.pyplot as plt
+from sklearn.metrics import (
+    classification_report, confusion_matrix, accuracy_score
+)
+import seaborn as sns
 
 # ===== Constants =====
 N_WINDOW    = 10     # Số bước thời gian input
 N_FEATURES  = 4      # [temperature, humidity, co2_ppm, light_raw]
 N_OUTPUTS   = 2      # [temperature, co2_ppm] tại t+HORIZON
-HORIZON     = 300    # Dự đoán 300 bước = 300×2s = 10 phút
+HORIZON     = 30    # Dự đoán 300 bước = 300×2s = 10 phút
 BATCH_SIZE  = 64
 DEFAULT_EPOCHS = 30
 
@@ -98,6 +102,76 @@ def train_val_split(X, y, val_ratio=0.2):
     return X[:split], X[split:], y[:split], y[split:]
 
 
+# ===== Classification Metrics (từ regression → phân loại ngưỡng) =====
+
+def classify_risk(pred_temp: np.ndarray, pred_co2: np.ndarray) -> np.ndarray:
+    """
+    Chuyển output regression sang nhãn phân loại ngưỡng:
+      0 = Normal:  CO2 < 700ppm  VÀ Temp < 27°C
+      1 = Warning: CO2 700-1600  HOẶC Temp 27-33°C
+      2 = Danger:  CO2 > 1600ppm HOẶC Temp > 33°C
+
+    Cơ sở:
+      - ASHRAE 62.1: CO2 < 700ppm trên nền ngoài trời (~400ppm) = không khí tốt
+      - WHO: CO2 > 1000ppm = bắt đầu ảnh hưởng sức khoẻ
+      - Temp > 33°C môi trường làm việc: nguy hiểm theo OSHA
+    """
+    labels = np.zeros(len(pred_temp), dtype=int)
+    for i in range(len(pred_temp)):
+        t, c = float(pred_temp[i]), float(pred_co2[i])
+        if c > 1600 or t > 33:
+            labels[i] = 2  # Danger
+        elif c > 700 or t > 27:
+            labels[i] = 1  # Warning
+        else:
+            labels[i] = 0  # Normal
+    return labels
+
+
+def print_classification_metrics(y_val: np.ndarray, preds: np.ndarray,
+                                 output_dir: str,
+                                 t_lo: float, t_hi: float,
+                                 co2_lo: float, co2_hi: float) -> None:
+    """In bảng F1/Precision/Recall/Accuracy và lưu Confusion Matrix."""
+    # Denormalize
+    true_temp = y_val[:, 0] * (t_hi - t_lo) + t_lo
+    true_co2  = y_val[:, 1] * (co2_hi - co2_lo) + co2_lo
+    pred_temp = preds[:, 0] * (t_hi - t_lo) + t_lo
+    pred_co2  = preds[:, 1] * (co2_hi - co2_lo) + co2_lo
+
+    true_labels = classify_risk(true_temp, true_co2)
+    pred_labels = classify_risk(pred_temp, pred_co2)
+
+    class_names = ["Normal", "Warning", "Danger"]
+
+    print("\n" + "="*60)
+    print("CLASSIFICATION METRICS (Ngưỡng Normal/Warning/Danger)")
+    print("="*60)
+    print(classification_report(true_labels, pred_labels,
+                                labels=[0, 1, 2],
+                                target_names=class_names,
+                                digits=4, zero_division=0))
+    acc = accuracy_score(true_labels, pred_labels)
+    print(f"Overall Accuracy: {acc:.4f} ({acc*100:.2f}%)")
+
+    # Confusion Matrix
+    cm = confusion_matrix(true_labels, pred_labels, labels=[0, 1, 2])
+    fig, ax = plt.subplots(figsize=(6, 5))
+    try:
+        sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
+                    xticklabels=class_names, yticklabels=class_names, ax=ax)
+    except Exception:
+        ax.imshow(cm, cmap="Blues")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    ax.set_title("LSTM Confusion Matrix")
+    fig.tight_layout()
+    cm_path = os.path.join(output_dir, "training_confusion_matrix.png")
+    fig.savefig(cm_path, dpi=100)
+    plt.close(fig)
+    print(f"Confusion Matrix → {cm_path}")
+
+
 # ===== Model =====
 
 def build_model():
@@ -154,12 +228,26 @@ def train(data_path: str, output_dir: str, epochs: int, horizon: int) -> None:
         ),
     ]
 
+    # ===== Sample Weights: ép model ưu tiên học Danger =====
+    # Mỗi sample được gán trọng số theo mức độ nguy hiểm THỰC TẾ (y_tr)
+    # Danger × 5 | Warning × 2 | Normal × 1
+    t_lo_w, t_hi_w   = FEATURE_RANGES["temperature"]
+    co2_lo_w, co2_hi_w = FEATURE_RANGES["co2_ppm"]
+    true_temp_tr = y_tr[:, 0] * (t_hi_w - t_lo_w) + t_lo_w
+    true_co2_tr  = y_tr[:, 1] * (co2_hi_w - co2_lo_w) + co2_lo_w
+    true_labels_tr = classify_risk(true_temp_tr, true_co2_tr)
+    sample_weights = np.where(true_labels_tr == 2, 5.0,      # Danger
+                    np.where(true_labels_tr == 1, 2.0, 1.0)) # Warning / Normal
+    print(f"Sample weight distribution: Normal={np.sum(true_labels_tr==0)}, "
+          f"Warning={np.sum(true_labels_tr==1)}, Danger={np.sum(true_labels_tr==2)}")
+
     history = model.fit(
         X_tr, y_tr,
         validation_data=(X_val, y_val),
         epochs=epochs,
         batch_size=BATCH_SIZE,
         callbacks=callbacks,
+        sample_weight=sample_weights,
         verbose=1,
     )
 
@@ -194,10 +282,10 @@ def train(data_path: str, output_dir: str, epochs: int, horizon: int) -> None:
     print(f"Training curve → {plot_path}")
 
     # Sample predictions (denormalize để dễ đọc)
-    preds  = model.predict(X_val[:5], verbose=0)
+    preds  = model.predict(X_val, verbose=0)
     t_lo, t_hi   = FEATURE_RANGES["temperature"]
     co2_lo, co2_hi = FEATURE_RANGES["co2_ppm"]
-    print("\nSample predictions (denormalized):")
+    print("\nSample predictions (denormalized, first 5):")
     print(f"{'Pred Temp':>12}  {'True Temp':>12}  {'Pred CO2':>10}  {'True CO2':>10}")
     for i in range(min(5, len(preds))):
         pt = preds[i, 0] * (t_hi - t_lo) + t_lo
@@ -205,6 +293,13 @@ def train(data_path: str, output_dir: str, epochs: int, horizon: int) -> None:
         pc = preds[i, 1] * (co2_hi - co2_lo) + co2_lo
         tc = y_val[i, 1] * (co2_hi - co2_lo) + co2_lo
         print(f"{pt:12.2f}  {tt:12.2f}  {pc:10.0f}  {tc:10.0f}")
+
+    # --- Classification Metrics (F1 / Precision / Recall / Accuracy) ---
+    print_classification_metrics(
+        y_val, preds, output_dir,
+        t_lo=t_lo, t_hi=t_hi,
+        co2_lo=co2_lo, co2_hi=co2_hi,
+    )
 
 
 # ===== CLI =====

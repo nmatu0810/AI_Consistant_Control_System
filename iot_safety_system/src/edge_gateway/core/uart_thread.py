@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # Regex parse DATA frame
 DATA_PATTERN = re.compile(
-    r"^DATA:([-\d.]+):([\d.]+):(\d+):(\d+):(\d+):(\d+)\*([0-9A-Fa-f]{2})$"
+    r"^DATA:([-\d.]+):([\d.]+):(\d+):(\d+):(\d+):(\d+):(\d+):(\d+)\*([0-9A-Fa-f]{2})$"
 )
 # Regex parse ACK frame
 ACK_PATTERN = re.compile(
@@ -56,13 +56,15 @@ class UartThread(threading.Thread):
     def __init__(self, port: str, baud: int,
                  state: StateManager,
                  cmd_queue: queue.Queue,
-                 db: DBManager):
+                 db: DBManager,
+                 cloud_sender=None):
         super().__init__(daemon=True, name="UartThread")
-        self._port      = port
-        self._baud      = baud
-        self._state     = state
-        self._cmd_queue = cmd_queue
-        self._db        = db
+        self._port         = port
+        self._baud         = baud
+        self._state        = state
+        self._cmd_queue    = cmd_queue
+        self._db           = db
+        self._cloud        = cloud_sender   # Optional CloudSender
         self._ser: Optional[serial.Serial] = None
 
         # ACK synchronization
@@ -125,9 +127,14 @@ class UartThread(threading.Thread):
                 "light_raw":   int(m.group(4)),
                 "fan_duty":    int(m.group(5)),
                 "led_status":  int(m.group(6)),
+                "buzzer_status": int(m.group(7)),
+                "mist_led_status": int(m.group(8)),
             }
             self._state.update_sensor_data(data)
             self._db.cache_reading(data)
+            # Enqueue lên cloud nếu có CloudSender
+            if self._cloud:
+                self._cloud.enqueue(data)
             return
 
         # ACK frame

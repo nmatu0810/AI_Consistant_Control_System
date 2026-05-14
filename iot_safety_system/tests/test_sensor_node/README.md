@@ -1,6 +1,6 @@
 # Test Sensor Node (Pure C)
 
-Unit test cho firmware C thuần của vi điều khiển STM32F407, sử dụng framework **Unity** được tích hợp sẵn trong PlatformIO.
+Unit test cho firmware C thuần của vi điều khiển ESP32, sử dụng framework **Unity** được tích hợp sẵn trong PlatformIO.
 
 ## Cách chạy Test
 
@@ -11,7 +11,7 @@ pio test -e native
 (Lưu ý: Yêu cầu cập nhật platformio.ini thêm môi trường [env:native])
 
 Test trên mạch thật (Hardware-in-the-Loop):
-Nạp test firmware xuống bo mạch STM32F407 để kiểm tra cấu hình thanh ghi hoặc ngắt (Interrupt). Yêu cầu cắm cáp ST-Link.
+Nạp test firmware xuống bo mạch ESP32 để kiểm tra cấu hình thanh ghi hoặc ngắt (Interrupt). Yêu cầu cắm cáp ST-Link.
 
 Bash
 cd src/sensor_node

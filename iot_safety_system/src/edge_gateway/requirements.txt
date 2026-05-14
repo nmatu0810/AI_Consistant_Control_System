@@ -1,38 +1,42 @@
 # ============================================================
-# Edge Gateway — Raspberry Pi 3B+ (Python 3.9+)
-# Cài đặt: pip install -r requirements.txt
+# Edge Gateway â€” Raspberry Pi 3B+ (Python 3.9+)
+# CÃ i Ä‘áº·t: pip install -r requirements.txt
 # ============================================================
 
 # Web framework
 flask==3.0.3
 
-# CORS — BẮT BUỘC: tránh lỗi Same-Origin Policy khi browser
-# trên máy khác gọi /api/* của Flask trên Pi
+# CORS â€” Báº®T BUá»˜C: trÃ¡nh lá»—i Same-Origin Policy khi browser
+# trÃªn mÃ¡y khÃ¡c gá»i /api/* cá»§a Flask trÃªn Pi
 flask-cors==4.0.1
 
-# Scheduler — chạy AI inference định kỳ trong background
+# Scheduler â€” cháº¡y AI inference Ä‘á»‹nh ká»³ trong background
 flask-apscheduler==1.13.1
 
-# Serial UART — giao tiếp với STM32 qua /dev/ttyS0 hoặc /dev/ttyAMA0
+# Serial UART â€” giao tiáº¿p vá»›i ESP32 qua /dev/ttyS0 hoáº·c /dev/ttyAMA0
 pyserial==3.5
 
-# AI Inference — chỉ dùng tflite-runtime, KHÔNG import tensorflow đầy đủ
+# AI Inference â€” chá»‰ dÃ¹ng tflite-runtime, KHÃ”NG import tensorflow Ä‘áº§y Ä‘á»§
 #
-# QUAN TRỌNG — Pi 3B+ (ARM Cortex-A53, armv7l 32-bit):
-#   "pip install tflite-runtime" từ PyPI KHÔNG hoạt động trên ARM 32-bit.
-#   Phải cài từ wheel pre-built của Google Coral:
+# QUAN TRá»ŒNG â€” Pi 3B+ (ARM Cortex-A53, armv7l 32-bit):
+#   "pip install tflite-runtime" tá»« PyPI KHÃ”NG hoáº¡t Ä‘á»™ng trÃªn ARM 32-bit.
+#   Pháº£i cÃ i tá»« wheel pre-built cá»§a Google Coral:
 #
 #   Python 3.9 + armv7l:
 #     pip install https://github.com/google-coral/pycoral/releases/download/v2.0.0/tflite_runtime-2.5.0.post1-cp39-cp39-linux_armv7l.whl
 #
-#   Python 3.11 + armv7l (Pi OS Bookworm — khuyến nghị):
+#   Python 3.11 + armv7l (Pi OS Bookworm â€” khuyáº¿n nghá»‹):
 #     pip install https://github.com/google-coral/pycoral/releases/download/v2.0.0/tflite_runtime-2.5.0.post1-cp311-cp311-linux_armv7l.whl
 #
-#   Build từ source (nếu version không khớp):
+#   Build tá»« source (náº¿u version khÃ´ng khá»›p):
 #     https://www.tensorflow.org/lite/guide/build_cmake_arm
 #
-# Dòng dưới chỉ dùng được trên x86_64 (máy dev để test):
-tflite-runtime==2.14.0
+# DÃ²ng dÆ°á»›i chá»‰ dÃ¹ng Ä‘Æ°á»£c trÃªn x86_64 (mÃ¡y dev Ä‘á»ƒ test).
+# TrÃªn Pi 3B+ (armv7l): dÃ¹ng install_pi.sh thay vÃ¬ dÃ²ng nÃ y.
+# tflite-runtime==2.14.0
 
-# Tính toán mảng — cần cho sliding window shape [1, N, 4]
+# TÃ­nh toÃ¡n máº£ng â€” cáº§n cho sliding window shape [1, N, 4]
 numpy==1.26.4
+
+# AWS S3 Client â€” cáº§n cho model_fetcher.py (Hot-Reload)
+boto3==1.34.0

@@ -31,8 +31,13 @@ class StateManager:
         # Chế độ điều khiển
         self._mode: str = "AUTO"  # "AUTO" | "MANUAL"
 
-        # Cache lệnh actuator gần nhất đã gửi
-        self._actuator_cache: dict = {"fan_duty": 0, "light_status": "OFF"}
+        # Cache lệnh actuator gần nhất đã gửi (4 trường đầy đủ)
+        self._actuator_cache: dict = {
+            "fan_duty": 0,
+            "light_status": "OFF",
+            "buzzer_status": "OFF",
+            "mist_status": "OFF",
+        }
 
     # ---------------------------------------------------------------- #
     # UART Thread ghi vào đây                                          #
@@ -43,7 +48,7 @@ class StateManager:
         with self._lock:
             self._latest_data = data.copy()
             self._last_rx_time = time.monotonic()
-            # Đẩy vào sliding window: [temp, hum, co2, light]
+            # Đẩy vào sliding window: [temp, hum, co2, light] — 4 features cho AI
             sample = [
                 data["temperature"],
                 data["humidity"],
@@ -52,12 +57,18 @@ class StateManager:
             ]
             self._window.append(sample)
 
-    def update_actuator_cache(self, fan_duty: int, light_status: str) -> None:
+    def update_actuator_cache(self, fan_duty: int = None, light_status: str = None,
+                              buzzer_status: str = None, mist_status: str = None) -> None:
+        """Cập nhật một phần hoặc toàn bộ actuator cache. Chỉ overwrite các trường được truyền vào."""
         with self._lock:
-            self._actuator_cache = {
-                "fan_duty": fan_duty,
-                "light_status": light_status,
-            }
+            if fan_duty is not None:
+                self._actuator_cache["fan_duty"] = fan_duty
+            if light_status is not None:
+                self._actuator_cache["light_status"] = light_status
+            if buzzer_status is not None:
+                self._actuator_cache["buzzer_status"] = buzzer_status
+            if mist_status is not None:
+                self._actuator_cache["mist_status"] = mist_status
 
     # ---------------------------------------------------------------- #
     # AI Engine ghi vào đây                                            #

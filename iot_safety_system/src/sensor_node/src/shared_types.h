@@ -8,12 +8,14 @@
 /* Bảo vệ bởi xSensorMutex                                            */
 /* ------------------------------------------------------------------ */
 typedef struct {
-    float    temperature;   /* °C — DHT22 */
-    float    humidity;      /* %RH — DHT22 */
-    uint16_t co2_ppm;       /* ppm — CCS811, range 400-8192 */
-    uint16_t light_raw;     /* 0-4095 — ADC1 CH1, LDR thô */
-    uint8_t  fan_duty;      /* 0-100 — % PWM hiện tại */
-    uint8_t  led_status;    /* 0=off, 1=on — trạng thái Relay */
+    float    temperature;     /* °C — DHT22 */
+    float    humidity;        /* %RH — DHT22 */
+    uint16_t co2_ppm;         /* ppm — CCS811, range 400-8192 */
+    uint16_t light_raw;       /* 0-4095 — ADC1 CH1, LDR thô */
+    uint8_t  fan_duty;        /* 0-100 — % PWM hiện tại */
+    uint8_t  led_status;      /* 0=off, 1=on — trạng thái Relay đèn chính (GPIO23) */
+    uint8_t  buzzer_status;   /* 0=off, 1=on — còi báo (GPIO19) */
+    uint8_t  mist_led_status; /* 0=off, 1=on — LED xanh giả lập phun sương (GPIO5) */
 } SensorState_t;
 
 /* ------------------------------------------------------------------ */
@@ -29,7 +31,7 @@ typedef struct {
 /* Hằng số hệ thống                                                    */
 /* ------------------------------------------------------------------ */
 #define TEMP_SETPOINT_DEFAULT   28.0f
-#define PWM_MAX_CCR             3359U   /* ARR của TIM3 tại 84MHz/25kHz */
+#define PWM_MAX_DUTY            1023U   /* LEDC 10-bit resolution (0-1023), 25kHz */
 #define UART_FRAME_MAX_LEN      128U
 
 #endif /* SHARED_TYPES_H */

@@ -1,7 +1,7 @@
-"""
-test_routes.py — Flask test client: /api/* đọc từ RAM mock, không chạm DB hay UART.
+﻿"""
+test_routes.py â€” Flask test client: /api/* Ä‘á»c tá»« RAM mock, khÃ´ng cháº¡m DB hay UART.
 
-Quy tắc: Mock StateManager, DBManager, CommandDispatcher — không chạy uart_thread.
+Quy táº¯c: Mock StateManager, DBManager, CommandDispatcher â€” khÃ´ng cháº¡y uart_thread.
 """
 import sys
 import os
@@ -35,13 +35,13 @@ def _make_app(state, db=None, dispatcher=None):
 
 @pytest.fixture
 def empty_state():
-    """StateManager chưa nhận bất kỳ dữ liệu nào."""
+    """StateManager chÆ°a nháº­n báº¥t ká»³ dá»¯ liá»‡u nÃ o."""
     return StateManager()
 
 
 @pytest.fixture
 def ready_state():
-    """StateManager đã có dữ liệu."""
+    """StateManager Ä‘Ã£ cÃ³ dá»¯ liá»‡u."""
     state = StateManager()
     state.update_sensor_data({
         "timestamp":   "2026-03-25T10:00:00",
@@ -61,7 +61,7 @@ def ready_state():
 
 class TestGetData:
     def test_returns_503_when_no_uart_data(self, empty_state):
-        """503 khi chưa nhận được bất kỳ frame UART nào."""
+        """503 khi chÆ°a nháº­n Ä‘Æ°á»£c báº¥t ká»³ frame UART nÃ o."""
         client = _make_app(empty_state).test_client()
         resp = client.get("/api/data")
         assert resp.status_code == 503
@@ -69,7 +69,7 @@ class TestGetData:
         assert body["error"] == "sensor_not_ready"
 
     def test_returns_200_with_data_when_ready(self, ready_state):
-        """200 với JSON đúng cấu trúc khi có dữ liệu."""
+        """200 vá»›i JSON Ä‘Ãºng cáº¥u trÃºc khi cÃ³ dá»¯ liá»‡u."""
         client = _make_app(ready_state).test_client()
         resp = client.get("/api/data")
         assert resp.status_code == 200
@@ -126,7 +126,7 @@ class TestSendCommand:
         return _make_app(ready_state, dispatcher=dispatcher).test_client()
 
     def test_returns_403_in_auto_mode(self, ready_state):
-        """403 khi AI đang nắm quyền điều khiển."""
+        """403 khi AI Ä‘ang náº¯m quyá»n Ä‘iá»u khiá»ƒn."""
         client = _make_app(ready_state).test_client()  # mode = AUTO
         resp = client.post("/api/command",
                            data=json.dumps({"action": "SET_FAN", "value": 80}),
@@ -186,7 +186,7 @@ class TestSendCommand:
         assert resp.status_code == 400
 
     def test_503_when_uart_disconnected(self, empty_state):
-        """503 khi STM32 không kết nối."""
+        """503 khi ESP32 khÃ´ng káº¿t ná»‘i."""
         empty_state.set_mode("MANUAL")
         client = _make_app(empty_state).test_client()
         resp = client.post("/api/command",

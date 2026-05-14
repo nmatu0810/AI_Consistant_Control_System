@@ -1,23 +1,23 @@
-/**
- * test_pid.c — Unit tests cho STM32 (Unity framework qua PlatformIO)
+﻿/**
+ * test_pid.c â€” Unit tests cho ESP32 (Unity framework qua PlatformIO)
  *
- * Lệnh chạy: pio test -e disco_f407vg
+ * Lá»‡nh cháº¡y: pio test -e disco_f407vg
  *
- * Chiến lược: Test logic thuần túy (PID math, checksum)
- * mà không gọi bất kỳ HAL function hay ngoại vi nào.
+ * Chiáº¿n lÆ°á»£c: Test logic thuáº§n tÃºy (PID math, checksum)
+ * mÃ  khÃ´ng gá»i báº¥t ká»³ HAL function hay ngoáº¡i vi nÃ o.
  */
 #include "unity.h"
 #include <string.h>
 #include <math.h>
 
 /* ================================================================== */
-/* Stub các symbol cần thiết để link (không dùng thật trong test)     */
+/* Stub cÃ¡c symbol cáº§n thiáº¿t Ä‘á»ƒ link (khÃ´ng dÃ¹ng tháº­t trong test)     */
 /* ================================================================== */
 #include "shared_types.h"
 #include "uart_protocol.h"
 
 /* ================================================================== */
-/* Hàm PID tách ra khỏi FreeRTOS — test độc lập                      */
+/* HÃ m PID tÃ¡ch ra khá»i FreeRTOS â€” test Ä‘á»™c láº­p                      */
 /* ================================================================== */
 
 typedef struct {
@@ -65,7 +65,7 @@ void test_pid_positive_error_positive_output(void)
 {
     PIDState_t s = {.kp=2.0f, .ki=0.0f, .kd=0.0f, .dt=0.5f,
                     .integral=0.0f, .prev_error=0.0f};
-    /* Error = 5.0 → output_raw = Kp * 5.0 = 10.0 */
+    /* Error = 5.0 â†’ output_raw = Kp * 5.0 = 10.0 */
     float out = pid_compute(&s, 33.0f, 28.0f);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.0f, out);
 }
@@ -74,7 +74,7 @@ void test_pid_output_clamped_at_100(void)
 {
     PIDState_t s = {.kp=100.0f, .ki=0.0f, .kd=0.0f, .dt=0.5f,
                     .integral=0.0f, .prev_error=0.0f};
-    /* Error = 10.0 → output_raw = 1000 → clamped = 100 */
+    /* Error = 10.0 â†’ output_raw = 1000 â†’ clamped = 100 */
     float out = pid_compute(&s, 38.0f, 28.0f);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, out);
 }
@@ -83,7 +83,7 @@ void test_pid_output_clamped_at_0(void)
 {
     PIDState_t s = {.kp=2.0f, .ki=0.0f, .kd=0.0f, .dt=0.5f,
                     .integral=0.0f, .prev_error=0.0f};
-    /* Error = -10.0 → output_raw = -20 → clamped = 0 */
+    /* Error = -10.0 â†’ output_raw = -20 â†’ clamped = 0 */
     float out = pid_compute(&s, 18.0f, 28.0f);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, out);
 }
@@ -93,12 +93,12 @@ void test_pid_antiwindup_integral_not_growing_at_max(void)
     PIDState_t s = {.kp=50.0f, .ki=1.0f, .kd=0.0f, .dt=0.5f,
                     .integral=0.0f, .prev_error=0.0f};
     float prev_integral;
-    /* Chạy nhiều lần khi output bão hòa — integral không được tăng */
+    /* Cháº¡y nhiá»u láº§n khi output bÃ£o hÃ²a â€” integral khÃ´ng Ä‘Æ°á»£c tÄƒng */
     for (int i = 0; i < 10; i++) {
         prev_integral = s.integral;
-        pid_compute(&s, 38.0f, 28.0f);  /* Error = 10, output luôn = 100 */
+        pid_compute(&s, 38.0f, 28.0f);  /* Error = 10, output luÃ´n = 100 */
     }
-    /* integral sau 10 lần bão hòa không được lớn hơn nhiều so với lần đầu */
+    /* integral sau 10 láº§n bÃ£o hÃ²a khÃ´ng Ä‘Æ°á»£c lá»›n hÆ¡n nhiá»u so vá»›i láº§n Ä‘áº§u */
     TEST_ASSERT_FLOAT_WITHIN(1.0f, prev_integral, s.integral);
 }
 
@@ -108,11 +108,11 @@ void test_pid_antiwindup_integral_not_growing_at_max(void)
 
 void test_checksum_valid_data_frame(void)
 {
-    /* Tính checksum thủ công và kiểm tra verify trả về 1 */
+    /* TÃ­nh checksum thá»§ cÃ´ng vÃ  kiá»ƒm tra verify tráº£ vá» 1 */
     char payload[] = "DATA:25.3:60.1:412:2048:75:1";
     char frame[64];
 
-    /* Tính XOR */
+    /* TÃ­nh XOR */
     uint8_t xval = 0;
     for (const char *p = payload; *p; p++) xval ^= (uint8_t)(*p);
 

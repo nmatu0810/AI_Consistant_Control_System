@@ -23,9 +23,13 @@ import matplotlib.pyplot as plt
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.multioutput import MultiOutputRegressor
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.metrics import (
+    mean_absolute_error, mean_squared_error,
+    classification_report, confusion_matrix, accuracy_score
+)
 from sklearn.preprocessing import MinMaxScaler
 import joblib
+import seaborn as sns
 
 # ===== Constants =====
 N_WINDOW    = 10
@@ -160,6 +164,52 @@ def train(data_path: str, output_dir: str, horizon: int) -> None:
     print(f"\n{'Metric':<12} {'Temperature':>14} {'CO2 (ppm)':>12}")
     print(f"{'MAE':<12} {mae_temp:>14.3f} {mae_co2:>12.1f}")
     print(f"{'RMSE':<12} {rmse_temp:>14.3f} {rmse_co2:>12.1f}")
+
+    # --- Classification Metrics ---
+    def classify_risk(pt, pc):
+        """Normal=0, Warning=1, Danger=2
+        Normal:  CO2 < 700  VÀ Temp < 27
+        Warning: CO2 700-1600 HOẶC Temp 27-33
+        Danger:  CO2 > 1600 HOẶC Temp > 33
+        """
+        labels = np.zeros(len(pt), dtype=int)
+        for i in range(len(pt)):
+            t, c = float(pt[i]), float(pc[i])
+            if c > 1600 or t > 33:
+                labels[i] = 2
+            elif c > 700 or t > 27:
+                labels[i] = 1
+        return labels
+
+    true_labels = classify_risk(true_temp, true_co2)
+    pred_labels = classify_risk(pred_temp, pred_co2)
+    class_names = ["Normal", "Warning", "Danger"]
+
+    print("\n" + "="*60)
+    print("CLASSIFICATION METRICS (Ngưỡng Normal/Warning/Danger)")
+    print("="*60)
+    print(classification_report(true_labels, pred_labels,
+                                labels=[0, 1, 2],
+                                target_names=class_names, digits=4, zero_division=0))
+    acc = accuracy_score(true_labels, pred_labels)
+    print(f"Overall Accuracy: {acc:.4f} ({acc*100:.2f}%)")
+
+    # Confusion Matrix
+    cm = confusion_matrix(true_labels, pred_labels, labels=[0, 1, 2])
+    fig_cm, ax_cm = plt.subplots(figsize=(6, 5))
+    try:
+        sns.heatmap(cm, annot=True, fmt="d", cmap="Greens",
+                    xticklabels=class_names, yticklabels=class_names, ax=ax_cm)
+    except Exception:
+        ax_cm.imshow(cm, cmap="Greens")
+    ax_cm.set_xlabel("Predicted")
+    ax_cm.set_ylabel("True")
+    ax_cm.set_title("RF Confusion Matrix")
+    fig_cm.tight_layout()
+    cm_path = os.path.join(output_dir, "rf_confusion_matrix.png")
+    fig_cm.savefig(cm_path, dpi=100)
+    plt.close(fig_cm)
+    print(f"Confusion Matrix → {cm_path}")
 
     # ---- Feature importance ----
     # Lấy feature importance từ estimator đầu tiên (temperature)
